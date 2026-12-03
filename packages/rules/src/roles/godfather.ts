@@ -40,7 +40,9 @@ export const godfather = defineRole({
   autoplay: true,
   abilityText:
     'You start knowing which Outsiders are in play. If 1 died today, choose a player tonight: they die. [-1 or +1 Outsider]',
-  night: { first: 50, other: 200, note: 'Only if an Outsider died today' },
+  night: { first: 50, other: 200, note: 'Only if an Outsider died today, or the ability was just gained' },
+  // A player who becomes the Godfather after night 0 (Lil' Monsta's) learns the Outsiders the next night.
+  flags: { startInfo: true },
   setupRules: {
     choice: { field: 'outsiders', options: ['+1', '-1'] },
     late: true,
@@ -95,13 +97,13 @@ export const godfather = defineRole({
         default: derived ? 'yes' : 'no',
       });
     },
-    wakes: (ctx) => ctx.n === 0 || triggered(ctx),
+    wakes: (ctx) => ctx.startInfoDue || triggered(ctx),
     picker: (ctx) =>
-      ctx.n === 0
-        ? null
-        : choosePlayers('Godfather', 'An Outsider died today: choose a player. They die.', 1, ctx.seated),
+      triggered(ctx)
+        ? choosePlayers('Godfather', 'An Outsider died today: choose a player. They die.', 1, ctx.seated)
+        : null,
     resolve(ctx) {
-      if (ctx.n === 0) {
+      if (ctx.startInfoDue) {
         const outsiders = ctx.seated.filter((x) => ctx.typeOf(x) === 'outsider');
         const listed = outsiders
           .filter((x) => {
@@ -139,9 +141,9 @@ export const godfather = defineRole({
           lies: wrongLists(ctx, listed).map((x) => characters(x)),
           say: (a) => fmt(a.roles),
         });
-        return;
       }
-      const [t] = ctx.choice as PlayerId[];
+      if (!triggered(ctx)) return;
+      const [t] = (ctx.choice ?? []) as PlayerId[];
       if (!t) return;
       if (ctx.impaired) ctx.outcome('impaired: no kill');
       else ctx.attemptKill(t, 'ability_kill');

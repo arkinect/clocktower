@@ -1,7 +1,8 @@
 import { roleId, type PlayerId, type RoleId } from '@ct/protocol';
-import { defineRole, type Instance } from '../abilities/define';
+import { defineRole, type Instance, type SetupField } from '../abilities/define';
+import { allRoles, roleDef } from '../abilities/registry';
 import type { Reader } from '../derive/reader';
-import type { AbilityCtx } from '../night/context';
+import type { AbilityCtx, HookCtx } from '../night/context';
 
 const LIL_MONSTA = roleId('lil_monsta');
 
@@ -22,6 +23,36 @@ interface State {
 const minions = (r: Reader): RoleId[] =>
   r.scriptOfType('minion').filter((x) => !r.inPlay.includes(x) && !r.role(x).believes);
 
+/** The Minion this Lil' Monsta's player becomes, as chosen at setup. */
+function chosenMinion(r: Reader): RoleId | null {
+  const a = r.instances.find((x) => x.roleId === LIL_MONSTA && x.origin.kind === 'character');
+  return ((a?.state as { setup?: Record<string, string | null> } | undefined)?.setup?.minion as RoleId) ?? null;
+}
+
+/**
+ * The chosen Minion's own setup choices (the Godfather's Outsiders, the Mezepheles' word), held here until the player
+ * becomes it, as "<role>:<field>". Each shows only while its Minion is the one chosen.
+ */
+function minionFields(): SetupField[] {
+  return allRoles()
+    .filter((d) => d.type === 'minion' && !d.believes)
+    .flatMap((d) =>
+      (d.setupFields ?? []).map(({ rowLabel: _r, drawnWhenGained: _d, ...f }) => ({
+        ...f,
+        field: `${d.id}:${f.field}`,
+        when: (r: Reader) => chosenMinion(r) === d.id && (f.when?.(r) ?? true),
+      })),
+    );
+}
+
+/** The chosen Minion's setup choices that apply, as the Minion's own field names. */
+function heldFor(ctx: HookCtx<unknown>, minion: RoleId): Record<string, string | null> {
+  const fields = roleDef(minion).setupFields ?? [];
+  return Object.fromEntries(
+    fields.filter((f) => f.when?.(ctx) ?? true).map((f) => [f.field, ctx.field(`${minion}:${f.field}`)]),
+  );
+}
+
 const partOf = (a: Instance): State['part'] | 'character' =>
   a.origin.kind === 'character' ? 'character' : ((a.state as State | undefined)?.part ?? 'token');
 
@@ -39,15 +70,25 @@ function lockedToHeir(token: Instance | undefined): boolean {
   return !!heir && heir === holderOf(token);
 }
 
+/**
+ * Lil' Monsta died with its babysitter, and nothing took the token over: the game went on anyway (the Mastermind's extra
+ * day). Nobody babysits a dead Demon and it kills nobody, so neither part wakes again.
+ */
+function dead(ctx: AbilityCtx<State>): boolean {
+  const sitter = holderOf(findPart(ctx, 'token'));
+  return !sitter || !ctx.isAlive(sitter);
+}
+
 /** The keeper chooses the babysitter every night, dead or alive, unless the token is locked to a Scarlet Woman. */
 function keeperWakes(ctx: AbilityCtx<State>): boolean {
-  return ctx.n >= 1 && !!holderOf(findPart(ctx, 'keeper')) && !lockedToHeir(findPart(ctx, 'token'));
+  return ctx.n >= 1 && !!holderOf(findPart(ctx, 'keeper')) && !lockedToHeir(findPart(ctx, 'token')) && !dead(ctx);
 }
 
 /**
  * The babysitter is told, as they are handed the token: in the same words whether good or evil, so it says nothing of
- * which they are. The rest of the evil team learns who it is, except the keeper, who chose, and an evil player who thinks
- * they are good (the Marionette), as hearing it would tell them they are not.
+ * which they are. The other Minions learn who it is, as they choose together, except the keeper, who chose, and one
+ * who thinks they are good (the Marionette), as hearing it would tell them they are not. Players turned evil who are
+ * not Minions (the Goon, the Mezepheles' word) choose nothing, so are told nothing.
  */
 function tellWhoBabysits(ctx: AbilityCtx<State>, sitter: PlayerId) {
   for (const p of ctx.seated) {
@@ -59,7 +100,8 @@ function tellWhoBabysits(ctx: AbilityCtx<State>, sitter: PlayerId) {
       ]);
       continue;
     }
-    if (ctx.alignmentOf(p) !== 'evil' || ctx.player(p).self.alignment !== 'evil') continue;
+    if (ctx.typeOf(p) !== 'minion' || ctx.alignmentOf(p) !== 'evil' || ctx.player(p).self.alignment !== 'evil')
+      continue;
     ctx.notify(p, "Lil' Monsta", [`${ctx.name(sitter)} is babysitting Lil' Monsta.`]);
   }
 }
@@ -98,7 +140,20 @@ export const lilMonsta = defineRole<State>({
   // Not a player, so it can't be drunk or poisoned, whoever babysits.
   flags: { holderIsDemon: isToken, neverImpaired: true, noBluffs: true },
   initialState: () => ({ part: 'token', heir: null }),
-  setupFields: [
+  setupRules: {
+    // Autoplay draws the Minion with the characters, so its count rules (the Godfather's, the Baron's) fit the deal.
+    choice: {
+      field: 'minion',
+      get options() {
+        return allRoles()
+          .filter((d) => d.type === 'minion' && !d.believes)
+          .map((d) => d.id);
+      },
+    },
+    // The player is that Minion from the first dawn, so its count rules apply at setup.
+    brings: (q) => q.field(LIL_MONSTA, 'minion') as RoleId | null,
+  },
+  setupFields: () => [
     {
       field: 'minion',
       title: "The Minion the Lil' Monsta player becomes",
@@ -106,17 +161,26 @@ export const lilMonsta = defineRole<State>({
       rowLabel: 'plays as',
       options: (r) => minions(r).map((id) => ({ id, label: r.roleName(id) })),
     },
+    ...minionFields(),
   ],
   ability: {
     checklist(ctx) {
       const m = ctx.field('minion') as RoleId | null;
+      const ok = !!m && minions(ctx).includes(m);
+      const held = ok ? Object.entries(heldFor(ctx, m)) : [];
       return [
         {
           id: 'lil_monsta',
           label: "Choose the Minion role the Lil' Monsta player becomes",
-          done: !!m && minions(ctx).includes(m),
+          done: ok,
           blocking: true,
         },
+        ...held.map(([field, value]) => ({
+          id: `lil_monsta:${field}`,
+          label: roleDef(m as RoleId).setupFields?.find((f) => f.field === field)?.title ?? field,
+          done: value !== null,
+          blocking: true,
+        })),
       ];
     },
     // At the end of night 0 the player becomes the chosen Minion, babysits the token, and keeps choosing who does.
@@ -134,7 +198,18 @@ export const lilMonsta = defineRole<State>({
           reason: "Lil' Monsta becomes a Minion",
           alignment: 'natural',
           keepTies: true,
+          // What a Minion starts knowing (the Godfather's Outsiders) comes the next night instead.
+          startInfo: true,
         });
+        // The Minion's own setup choices, made for it at setup, and what it is told as the game starts (the word).
+        const made = ctx.instances.find(
+          (a) => a.roleId === minion && a.origin.kind === 'character' && holderOf(a) === me,
+        );
+        if (made) {
+          const setup = heldFor(ctx, minion);
+          made.state = { ...(made.state as object), setup: { ...(made.state as { setup?: object }).setup, ...setup } };
+          ctx.role(minion).ability.briefing?.(ctx.run.ctx(made));
+        }
       }
       ctx.grant(me, LIL_MONSTA, { state: { part: 'token', heir: null } });
       ctx.grant(me, LIL_MONSTA, { state: { part: 'keeper', heir: null } });
@@ -143,7 +218,7 @@ export const lilMonsta = defineRole<State>({
     wakes(ctx) {
       const part = partOf(ctx.ability);
       if (part === 'keeper') return keeperWakes(ctx);
-      return part === 'token' && ctx.n >= 1 && !keeperWakes(ctx);
+      return part === 'token' && ctx.n >= 1 && !keeperWakes(ctx) && !dead(ctx);
     },
     // The keeper keeps choosing after they die.
     wakesDead: (ctx) => partOf(ctx.ability) === 'keeper' && keeperWakes(ctx),

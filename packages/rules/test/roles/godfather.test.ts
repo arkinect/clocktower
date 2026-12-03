@@ -25,6 +25,24 @@ describe('Godfather', () => {
     expect(s.specs('ann')).toEqual([]);
     expect(s.decision('godfather_trigger').default).toBe('no');
   });
+  it("as Lil' Monsta's Minion, learns the Outsiders the night after becoming the Godfather", () => {
+    const s = scene(
+      { ann: 'lil_monsta', bo: 'damsel', cy: 'poisoner', di: 'recluse', ed: 't3', fi: 't4', gu: 't5' },
+      { fields: { lil_monsta: { minion: 'godfather' } } },
+    )
+      .start()
+      .dawn();
+    expect(s.character('ann')).toBe('godfather');
+    expect(s.inbox('ann')).toContain('A Damsel is in play.');
+    expect(s.inbox('ann').join(' ')).not.toMatch(/Outsiders in play/);
+    s.dusk().submit({ ann: ['ann'] });
+    expect(s.truth('ann')).toEqual(['Outsiders in play: Damsel, Recluse']);
+    s.decide('lil_monsta', 'none').dawn();
+    expect(s.inbox('ann')).toContain('Outsiders in play: Damsel, Recluse');
+    // Once only.
+    s.dusk().submit({ ann: ['ann'] });
+    expect(s.hasDecision('godfather_recluse')).toBe(false);
+  });
   it('changes the Outsider count by the setup field', () => {
     const s = scene({ ...cast, bo: 't1', di: 't3' }, opts);
     expect(s.g.grimoire().setup.counts.target).toEqual([2, 1, 1, 1]);

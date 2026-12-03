@@ -50,6 +50,9 @@ export const damsel = defineRole<State>({
     dayActions(ctx) {
       const today = ctx.ability.used && ctx.state.day === ctx.n;
       if (!ctx.firstPeer || (ctx.peers.some((a) => a.used) && !today)) return [];
+      // With nobody the Damsel (the Huntsman changed her, or only a Marionette or Philosopher thinks it), a guess does
+      // nothing, so there is nothing to ask. A guess recorded today still shows, so it can be taken back.
+      if (!today && !ctx.seated.some((id) => ctx.character(id) === DAMSEL)) return [];
       return [
         {
           action: 'guess',
