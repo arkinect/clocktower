@@ -160,6 +160,31 @@ describe('type counts', () => {
     ]);
   });
 
+  it.each([5, 7, 9, 12])(
+    'suggested distributions at %i players seat the Marionette next to the Demon, and break no setup rule',
+    (n) => {
+      // The Marionette and the Poisoner the only Minions, so most suggestions have the Marionette.
+      const minions = allRoles().filter((r) => r.type === 'minion' && !['marionette', 'poisoner'].includes(r.id));
+      const g = seated(
+        twelve.slice(0, n),
+        defaultScript().filter((r) => !minions.some((m) => m.id === r)),
+      );
+      let marionettes = 0;
+      for (let i = 0; i < 60; i++) {
+        g.st({ type: 'suggest_distribution' });
+        const order = g.state.seats.filter((x) => x.left === null).map((x) => x.playerId);
+        const m = order.findIndex((id) => g.state.players.get(id)?.character === 'marionette');
+        if (m >= 0) {
+          marionettes++;
+          const d = order.findIndex((id) => findRole(g.state.players.get(id)?.character as never)?.type === 'demon');
+          expect([1, n - 1]).toContain(Math.abs(m - d));
+        }
+        expect(setupWarnings(g.state)).toEqual([]);
+      }
+      expect(marionettes).toBeGreaterThan(10);
+    },
+  );
+
   it('suggested distributions never put the Vigormortis and Scarlet Woman together, and a manual pairing warns', () => {
     const s = scene({ ann: 'vigormortis', bo: 'scarlet_woman', cy: 'empath', di: 'butler', ed: 'sailor' });
     expect(setupWarnings(s.state).some((w) => /should not be in the same game/.test(w))).toBe(true);
