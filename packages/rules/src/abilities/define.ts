@@ -201,6 +201,11 @@ export interface SetupRules {
   duplicates?: 'self' | 'good';
   /** Never offered or accepted as a Demon bluff, even when good and out of play. */
   notBluffable?: boolean;
+  /**
+   * A character this one brings into play with no seat of its own at setup (the Minion Lil' Monsta's player becomes).
+   * Its count rules apply as if it were in play, reading its setup fields from this role's, named "<role>:<field>".
+   */
+  brings?(q: SetupQuery): RoleId | null;
 }
 
 export interface Believes {
@@ -393,7 +398,8 @@ export interface RoleInput<S> {
   /** Whether autoplay can use it, and how. A role that does not say cannot be used. */
   autoplay?: true | AutoplaySupport | AutoplayUnfit;
   setupRules?: SetupRules;
-  setupFields?: SetupField[];
+  /** A function is read once, when first asked, so it can build on the other roles (Lil' Monsta's Minion). */
+  setupFields?: SetupField[] | (() => SetupField[]);
   believes?: Believes;
   initialState?: () => S;
   ability?: Hooks<S>;
@@ -403,13 +409,18 @@ export const naturalAlignment = (type: CharacterType): Alignment =>
   type === 'minion' || type === 'demon' ? 'evil' : 'good';
 
 export function defineRole<S = Record<never, never>>(input: RoleInput<S>): RoleDef {
+  const { setupFields, ...rest } = input;
   const def: RoleDef<S> = {
-    ...input,
+    ...rest,
     alignment: input.alignment ?? naturalAlignment(input.type),
     flags: input.flags ?? {},
     initialState: input.initialState ?? (() => ({}) as S),
     ability: input.ability ?? {},
   };
+  if (typeof setupFields === 'function') {
+    let built: SetupField[] | undefined;
+    Object.defineProperty(def, 'setupFields', { enumerable: true, get: () => (built ??= setupFields()) });
+  } else if (setupFields) def.setupFields = setupFields;
   // The registry holds roles of many state types; each hook only ever sees instances made from its own role.
   return def as unknown as RoleDef;
 }

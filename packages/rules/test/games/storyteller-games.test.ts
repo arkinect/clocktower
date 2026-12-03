@@ -23,10 +23,15 @@ function setUp(rng: Rng, count: number) {
     const role = roles.find((r) => ![...g.state.setup.bag.values()].includes(r));
     if (role) g.st({ type: 'set_believed', playerId: id as PlayerId, roleId: role });
   }
-  for (const f of g.grimoire().setup.fields) {
-    if (f.value !== null) continue;
-    if (f.suggestible) g.st({ type: 'suggest_setup_field', abilityId: f.abilityId, field: f.field });
-    else g.st({ type: 'set_setup_field', abilityId: f.abilityId, field: f.field, value: f.options[0]?.id ?? null });
+  // A choice can bring up another (Lil' Monsta's Minion, then that Minion's own), so until none is left.
+  for (let empty = g.grimoire().setup.fields.filter((f) => f.value === null); empty.length;) {
+    for (const f of empty) {
+      if (f.suggestible) g.st({ type: 'suggest_setup_field', abilityId: f.abilityId, field: f.field });
+      else g.st({ type: 'set_setup_field', abilityId: f.abilityId, field: f.field, value: f.options[0]?.id ?? null });
+    }
+    const left = g.grimoire().setup.fields.filter((f) => f.value === null);
+    if (left.length >= empty.length && left.every((f) => empty.some((e) => e.field === f.field))) break;
+    empty = left;
   }
   g.st({ type: 'suggest_bluffs' });
   g.st({ type: 'begin_first_night', force: false });

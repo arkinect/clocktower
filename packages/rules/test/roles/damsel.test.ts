@@ -37,12 +37,19 @@ describe('Damsel', () => {
     expect(s.act('damsel', 'guess', ['yes']).effective).toBe(false);
     expect(s.winners()).not.toContain('evil');
   });
-  it('the guess outlives the character', () => {
+  it('the guess outlives the character, but is not asked while nobody is the Damsel', () => {
     const s = scene({ ...cast, di: 'huntsman' })
       .start()
       .submit({ di: ['ann'] })
       .decide('huntsman_new_role', 'empath');
     s.dawn();
-    expect(s.dayActions().map((d) => d.title)).toContain('Damsel');
+    expect([...s.state.abilities.values()].some((a) => a.roleId === 'damsel' && a.holder.kind === 'game')).toBe(true);
+    expect(s.dayActions().filter((d) => d.roleId === 'damsel')).toEqual([]);
+  });
+  it('is not asked when only a Marionette thinks they are the Damsel', () => {
+    const s = scene({ ...cast, ann: 'marionette', bo: 't2' }, { believed: { ann: 'damsel' } })
+      .start()
+      .dawn();
+    expect(s.dayActions().filter((d) => d.roleId === 'damsel')).toEqual([]);
   });
 });
