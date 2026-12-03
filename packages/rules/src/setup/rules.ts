@@ -6,6 +6,8 @@ import { Reader } from '../derive/reader';
 import type { GameState } from '../model/state';
 import { isAutoplay, SETUP_MOMENT } from '../model/state';
 import { HookCtx } from '../night/context';
+import { Run } from '../night/run';
+import { clone } from '../util/clone';
 import type { Rng } from '../util/rng';
 
 /** Default chart, index = player count: townsfolk, outsiders, minions, demons. */
@@ -124,6 +126,9 @@ export function suggestDistribution(s: GameState, rng: Rng): Record<string, Role
   if (n === 0) return { error: 'Seat players first.' };
   const pool = (t: CharacterType) => r.scriptOfType(t);
   if (!pool('demon').length) return { error: 'No Demon is enabled.' };
+  // What the table warns about whoever gets what (the player count, a short script), which no seating can put right.
+  const nobody = ids.map((id) => [id, null] as const);
+  const already = new Set(setupWarnings(withCharacters(s, nobody)));
   for (let attempt = 0; attempt < 50; attempt++) {
     let demons = rng.shuffle(pool('demon')).slice(0, Math.max(1, targetCounts(s, n, []).counts[3]));
     let { counts } = targetCounts(s, n, demons);
@@ -153,10 +158,48 @@ export function suggestDistribution(s: GameState, rng: Rng): Record<string, Role
     }
     if (stuck || all.length !== n || minions.length < counts[2]) continue;
     if (all.some((x) => roleDef(x).setupRules?.excludes?.some((e) => all.includes(e)))) continue;
-    const shuffled = rng.shuffle(all);
-    return Object.fromEntries(ids.map((id, i) => [id, shuffled[i] as RoleId]));
+    const seated = seatCharacters(s, all, rng, already);
+    if (seated) return seated;
   }
   return { error: 'Not enough enabled roles of each type for this player count.' };
+}
+
+/** Ways to seat one set of characters before drawing another. */
+const SEATINGS = 30;
+
+/**
+ * Gives a set of characters out the way the autoplay deal does: at random, tried on a copy of the game, and kept only
+ * when it breaks no setup rule the table didn't already break with nobody assigned. So a character who must neighbour
+ * the Demon (the Marionette) does. Null when no seating tried works.
+ */
+function seatCharacters(
+  s: GameState,
+  roles: readonly RoleId[],
+  rng: Rng,
+  already: ReadonlySet<string>,
+): Record<string, RoleId> | null {
+  const ids = reader(s).seated;
+  for (let i = 0; i < SEATINGS; i++) {
+    const shuffled = rng.shuffle(roles);
+    const pairs = ids.map((id, k) => [id, shuffled[k] as RoleId] as const);
+    const t = withCharacters(s, pairs);
+    const broken =
+      setupWarnings(t).some((w) => !already.has(w)) ||
+      setupChecklist(t).some((c) => !c.done && (c.id.startsWith('requires:') || c.id.startsWith('duplicate:')));
+    if (!broken) return Object.fromEntries(pairs);
+  }
+  return null;
+}
+
+/** A copy of the game with these characters given out, as suggest_distribution gives them. */
+function withCharacters(s: GameState, pairs: readonly (readonly [PlayerId, RoleId | null])[]): GameState {
+  const copy = clone(s);
+  const run = new Run({ world: copy, moment: SETUP_MOMENT, seed: 0, now: 0 });
+  const r = run.reader;
+  const how = { reason: 'setup', alignment: 'natural', keepGranted: false } as const;
+  for (const [id, role] of pairs) if (r.character(id) !== role) run.changeCharacter(id, null, how);
+  for (const [id, role] of pairs) if (r.character(id) !== role) run.changeCharacter(id, role, how);
+  return copy;
 }
 
 /** Good roles that are not in play, not anyone's believed role, and not barred from the bluffs by their own rule. */
