@@ -46,6 +46,47 @@ describe("Lil' Monsta", () => {
   it('the extra Minion is that player, so the counts do not change', () => {
     expect(scene(cast).g.grimoire().setup.counts.target[2]).toBe(1);
   });
+  it("applies the chosen Minion's count rules at setup: the Godfather's choice, the Baron's Outsiders", () => {
+    const target = (fields: Record<string, string>) =>
+      scene(cast, { fields: { lil_monsta: fields } }).g.grimoire().setup.counts.target;
+    expect(target({ minion: 'poisoner' })).toEqual([5, 0, 1, 1]);
+    expect(target({ minion: 'godfather', 'godfather:outsiders': '+1' })).toEqual([4, 1, 1, 1]);
+    expect(target({ minion: 'baron' })).toEqual([3, 2, 1, 1]);
+  });
+  it("asks for the chosen Minion's own setup choices, and only that Minion's", () => {
+    const s = scene(cast, { fields: { lil_monsta: { minion: 'godfather' } } });
+    const fields = () => s.g.grimoire().setup.fields.map((f) => f.field);
+    const item = (id: string) => s.g.grimoire().setup.checklist.find((c) => c.id === id);
+    expect(fields()).toContain('godfather:outsiders');
+    expect(fields()).not.toContain('mezepheles:word');
+    expect(item('lil_monsta:outsiders')).toMatchObject({ done: false, blocking: true });
+    s.g.st({ type: 'set_setup_field', abilityId: s.ability('lil_monsta'), field: 'godfather:outsiders', value: '+1' });
+    expect(item('lil_monsta:outsiders')?.done).toBe(true);
+  });
+  it('as the Godfather, keeps the Outsider choice made for it at setup', () => {
+    const s = scene(
+      { ...cast, bo: 'recluse' },
+      { fields: { lil_monsta: { minion: 'godfather', 'godfather:outsiders': '+1' } } },
+    )
+      .start()
+      .dawn();
+    expect(s.character('ann')).toBe('godfather');
+    const gf = [...s.state.abilities.values()].find(
+      (a) => a.roleId === ('godfather' as never) && a.activeUntil !== 'removed',
+    );
+    expect((gf?.state as { setup?: Record<string, string> }).setup?.outsiders).toBe('+1');
+  });
+  it('as the Mezepheles, is told the word chosen at setup and can use it', () => {
+    const s = scene(
+      { ...cast, bo: 'poisoner' },
+      { fields: { lil_monsta: { minion: 'mezepheles', 'mezepheles:word': 'apple' } } },
+    );
+    expect(s.g.grimoire().setup.checklist.find((c) => c.id === 'lil_monsta:word')?.done).toBe(true);
+    s.start().dawn();
+    expect(s.character('ann')).toBe('mezepheles');
+    expect(s.inbox('ann')).toContain('The word is: apple');
+    expect(s.dayActions().map((d) => d.roleId)).toContain('mezepheles');
+  });
   it('becomes the chosen Minion at the first dawn, babysitting the token and keeping the choice of who does', () => {
     const s = scene(cast, opts).start().dawn();
     expect(s.character('ann')).toBe('baron');
@@ -188,6 +229,38 @@ describe("Lil' Monsta", () => {
     const s = scene(cast, opts).start().dawn();
     s.execute('ann').dusk();
     expect(s.winners()).toContain('good');
+  });
+  it('only Minions are told who babysits: a Goon turned evil is not', () => {
+    const s = scene({ ...cast, bo: 'poisoner', cy: 'goon' }, opts)
+      .start()
+      .submit({ bo: ['cy'] })
+      .dawn();
+    expect(s.alignment('cy')).toBe('evil');
+    s.dusk()
+      .submit({ ann: ['di'] })
+      .decide('lil_monsta', 'none')
+      .dawn();
+    expect(s.inbox('bo')).toContain("di is babysitting Lil' Monsta.");
+    expect(s.inbox('cy').join(' ')).not.toMatch(/Monsta|babysit/);
+  });
+  it('once it dies and the Mastermind plays on, nobody babysits it and it kills nobody', () => {
+    const s = scene({ ...cast, bo: 'mastermind' }, opts)
+      .start()
+      .dawn();
+    s.execute('ann').dusk();
+    expect(s.state.gameEnd).toEqual([]);
+    expect(s.specs('ann')).toEqual([]);
+    s.review();
+    expect(s.hasDecision('lil_monsta')).toBe(false);
+    s.dawn();
+    expect(
+      Object.keys(cast)
+        .filter((id) => id !== 'ann')
+        .every((id) => s.alive(id)),
+    ).toBe(true);
+    expect(babysitter(s)).toEqual({ kind: 'player', id: pid('ann') });
+    s.execute('cy').dusk();
+    expect(s.winners()).toContain('evil');
   });
   it('a dead keeper still chooses the babysitter', () => {
     const s = scene(cast, opts).start().nextNight();

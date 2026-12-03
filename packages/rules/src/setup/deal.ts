@@ -1,7 +1,7 @@
 // Autoplay's deal: a complete, legal, random setup that nobody sees. The characters are drawn first, so they follow the
 // counts and never who asked for what. Then who gets which, what they believe, and every other choice of the setup.
 import type { CharacterType, PlayerId, RoleId } from '@ct/protocol';
-import { PLAYER_TYPES, roleDef } from '../abilities/registry';
+import { findRole, PLAYER_TYPES, roleDef } from '../abilities/registry';
 import { Reader } from '../derive/reader';
 import { SETUP_MOMENT, type GameState } from '../model/state';
 import { HookCtx } from '../night/context';
@@ -55,12 +55,16 @@ export function scriptFit(s: GameState): string[] {
 /** What each role's own setup choice comes out as, drawn once each the first time it is asked. */
 function choices(rng: Rng): Chosen {
   const drawn = new Map<RoleId, string>();
-  return (role, field) => {
+  const pick: Chosen = (role, field) => {
+    // A choice held for a character another brings into play (Lil' Monsta's Minion) is drawn as that character's.
+    const [brought, own] = field.split(':');
+    if (own !== undefined && brought && findRole(brought)) return pick(brought as RoleId, own);
     const choice = roleDef(role).setupRules?.choice;
     if (choice?.field !== field) return null;
     if (!drawn.has(role)) drawn.set(role, rng.pick(choice.options));
     return drawn.get(role) ?? null;
   };
+  return pick;
 }
 
 /** A set of characters that fits the counts it makes itself, or null when this draw came to nothing. */

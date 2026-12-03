@@ -65,8 +65,23 @@ export function modifiedCounts(
   chosen?: Chosen,
 ): Counts {
   const c = baseCounts(s, playerCount);
-  const q = query(s, playerCount, roles, chosen);
-  const rules = roles.flatMap((r) => findRole(r)?.setupRules ?? []);
+  const own = query(s, playerCount, roles, chosen);
+  // What a role brings into play counts too, with the setup choices its bringer holds for it.
+  const brought = new Map<RoleId, RoleId>();
+  for (const r of roles) {
+    const b = findRole(r)?.setupRules?.brings?.(own);
+    if (b && findRole(b) && !roles.includes(b)) brought.set(b, r);
+  }
+  const all = [...roles, ...brought.keys()];
+  const q: SetupQuery = {
+    roles: all,
+    playerCount,
+    field(role, field) {
+      const by = brought.get(role);
+      return by ? own.field(by, `${role}:${field}`) : own.field(role, field);
+    },
+  };
+  const rules = all.flatMap((r) => findRole(r)?.setupRules ?? []);
   for (const rule of rules) if (!rule.late) rule.counts?.(c, q);
   if (late) for (const rule of rules) if (rule.late) rule.counts?.(c, q);
   return c;

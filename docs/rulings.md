@@ -14,6 +14,10 @@ The text says [+1 Minion]. The type counts stay as they are, because the player 
 the first dawn and holds the token. That already is the extra Minion. They cannot become the Marionette, as they are
 told what they became.
 
+That Minion is in play from the first dawn, so its setup rules count at setup: a Baron adds 2 Outsiders, and a
+Godfather's -1 or +1 is chosen with Lil' Monsta's, as is a Mezepheles' word. The player gets them as they change, and
+is told the word then. Test: `roles/lil-monsta.test.ts`.
+
 ## Who babysits Lil' Monsta, and who dies
 
 The player who was Lil' Monsta keeps the Minions' choice for the rest of the game, dead or alive: each night they
@@ -22,8 +26,9 @@ is the Demon but chooses nothing, and holding the token never changes their alig
 Choosing the babysitter is not an ability, so nothing impairs it.
 
 Each night the babysitter is told "You are babysitting Lil' Monsta. Whoever babysits it is the Demon", good or evil, as
-the official rules hand them the token. Every other evil player but the keeper is told "<name> is babysitting Lil'
-Monsta". Nobody is told they no longer babysit, but a babysitter who is not told again knows the token has moved. A
+the official rules hand them the token. Every other evil Minion but the keeper is told "<name> is babysitting Lil'
+Monsta", as the Minions choose together. Evil players who are not Minions (a Goon, or anyone the Mezepheles turned) are
+not told. Nobody is told they no longer babysit, but a babysitter who is not told again knows the token has moved. A
 Marionette thinks they are good, so they are not told who babysits. One who babysits is told in the same words as a good
 player, so it gives nothing away.
 
@@ -31,7 +36,11 @@ The Storyteller chooses who dies, as the character text leaves it to them, from 
 babysitter, or nobody. It starts on a random suggestion, nobody included. Lil' Monsta is not a player, so it can't be
 drunk or poisoned: it kills whatever state the babysitter is in, a Marionette included, and only the babysitter's own
 ability fails. A dead babysitter kills nobody. A Scarlet Woman who takes the token over keeps it (the jinx), and the
-keeper no longer wakes. Test: `roles/lil-monsta.test.ts`.
+keeper no longer wakes. Once Lil' Monsta has died with its babysitter and the game goes on anyway (the Mastermind's
+extra day), it stays dead: the keeper no longer wakes and nobody dies to it.
+
+The Minion the player becomes at the first dawn has missed night 0, so what that Minion starts knowing (the
+Godfather's Outsiders) comes the next night. Test: `roles/lil-monsta.test.ts`, `roles/godfather.test.ts`.
 
 ## The Witch King curses or kills
 
