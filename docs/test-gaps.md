@@ -597,6 +597,13 @@ left out of coverage, run as a process by `test/main.test.ts`). `rules`: not yet
 
 **Bugs fixed.**
 
+- A Cannibal who ate an evil player shown as a character, then a good player with that same character, kept the
+  first meal's ability as perceived only, so they still got made-up information; and the other way round, a real
+  ability stayed real after an evil meal. The "same ability again" shortcut now applies only when both meals were
+  good or both evil. `roles/cannibal.ts`; test in `roles/cannibal.test.ts` (found by the second Stryker pass).
+- An evil Traveller added with no Demon in play was told "The Demon is: ."; now "There is no Demon in play."
+  (`night/evil-info.ts` `demonLine`, used by `phases/day.ts`). The Balloonist named a player with no character as
+  "di ()"; now "di (no character)" (`roles/balloonist.ts`). Both found by the words check.
 - The Vigormortis could not be dealt, suggested or set up without a warning with 5, 7, 10 or 13 players: its -1
   Outsider always added a Townsfolk, even with no Outsider to take away, so the counts came to one more than the
   players. It also ran before a Baron's +2 when listed first. Now it takes an Outsider only when there is one, after

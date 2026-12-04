@@ -73,6 +73,20 @@ describe('Cannibal eats', () => {
     expect(eatenRoles(s)).toEqual(['empath']);
   });
 
+  it('an evil meal shown as the Empath, then a real Empath: the ability is real now, and the other way', () => {
+    const s = day1({ ...cast, gu: 't1' }).execute('cy');
+    s.act('cannibal', 'fake_eat', ['empath']);
+    s.dusk().submit({}).dawn();
+    expect(gained(s).map((a) => a.perceivedOnly)).toEqual([true]);
+    s.execute('di').dusk();
+    expect(gained(s).map((a) => [a.roleId, a.perceivedOnly])).toEqual([['empath', false]]);
+    // A real Empath, then an evil meal shown as the Empath.
+    const back = day1({ ...cast, gu: 't1' }).execute('di').dusk().submit({}).dawn().execute('cy');
+    back.act('cannibal', 'fake_eat', ['empath']);
+    back.dusk();
+    expect(gained(back).map((a) => [a.roleId, a.perceivedOnly])).toEqual([['empath', true]]);
+  });
+
   it('an execution that does not kill keeps the ability eaten before', () => {
     const s = day1().execute('di').dusk().dawn().execute('fi', false).dusk();
     expect(eatenRoles(s)).toEqual(['empath']);
