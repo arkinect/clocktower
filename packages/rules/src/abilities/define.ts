@@ -194,9 +194,9 @@ export interface SetupRules {
    * every other one (a choice that depends on them all).
    */
   late?: boolean | 'last';
-  /** Characters that must be in play with this one, or a character on the script that stands in for one (`standsIn`). */
+  /** Characters that must be in play with this one, or whatever stands in for one on the script (`standsIn`). */
   requires?: readonly RoleId[];
-  /** On a script with this character, it may take this one's place: it meets a need for that one, and is added first. */
+  /** This character replaces that one: they never share a script, and what requires that one requires this. */
   standsIn?: RoleId;
   /** Characters a suggested distribution never pairs with this one. */
   excludes?: readonly RoleId[];

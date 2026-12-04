@@ -225,16 +225,15 @@ good Demon"). So the Huntsman's Damsel, made evil by the Mezepheles, becomes an 
 Minion made good becomes a good Demon; a Lil' Monsta made good becomes a good Minion. Only the deal at setup gives a
 character its own alignment. (Owner, 4 Dec.)
 
-## The White Hart stands in for the Damsel
+## The White Hart replaces the Damsel
 
-The White Hart is homebrew, so it is not on the default script. On a script with it, the Huntsman needs the White Hart
-or the Damsel in play (a suggested setup adds the White Hart, in an Outsider's seat), may choose a dead player, and
-changes whichever of the two it finds. The White Hart and the Damsel are never in play together.
+The White Hart is homebrew, so it is not on the default script, and it never shares a script with the Damsel: of the two,
+the one listed last stays, so checking one unchecks the other, and "All roles" keeps the Damsel. On a script with the
+White Hart, the Huntsman needs the White Hart in play (a suggested setup adds it in an Outsider's seat), may choose a
+dead player, and changes the White Hart. Everywhere else the Damsel works as it officially does.
 
 A real White Hart needs a real Huntsman, so the good team always has a way to make it safe (a Damsel can die to be
-safe; a White Hart can't). A player who only thinks they are the Huntsman never brings a White Hart. The Damsel works as
-it officially does: a Marionette who thinks they are the Huntsman brings her (the official jinx), unless the script has
-the White Hart and not the Damsel, when nothing is added. A Drunk who thinks they are the Huntsman brings nothing, as
-before: the wiki doesn't say they bring the Damsel. A Marionette who thinks they are the White Hart needs no Huntsman. Guesses are recorded as the Damsel's
-are: only a right one, which wins whether the White Hart is alive or dead, unless it is drunk or poisoned. Tests:
-`roles/white-hart.test.ts`.
+safe; a White Hart can't). A Drunk or a Marionette who thinks they are the Huntsman brings no White Hart; on a script
+with the Damsel, the official jinx still has the Marionette bring her. A Marionette who thinks they are the White Hart
+needs no Huntsman. Guesses are recorded as the Damsel's are: only a right one, which wins whether the White Hart is
+alive or dead, unless it is drunk or poisoned. Tests: `roles/white-hart.test.ts`.

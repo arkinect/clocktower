@@ -35,7 +35,7 @@ export const whiteHart = defineRole<State>({
   flags: { oncePerGame: 'auto' },
   initialState: () => ({ result: null, day: null }),
   night: { first: 120 },
-  setupRules: { requires: [HUNTSMAN], standsIn: DAMSEL, excludes: [DAMSEL] },
+  setupRules: { requires: [HUNTSMAN], standsIn: DAMSEL },
   ability: {
     briefing(ctx) {
       if (ctx.believed || ctx.ability.holder.kind !== 'player') return;
@@ -55,17 +55,6 @@ export const whiteHart = defineRole<State>({
     onCharacterChange(ctx, change) {
       if (ctx.n >= 0 && change.to && ctx.isActive(ctx.ability))
         ctx.grantToGame(WHITE_HART, ctx.ability.used, ctx.state);
-    },
-    checklist(ctx) {
-      if (!ctx.inPlay.includes(WHITE_HART) || !ctx.inPlay.includes(DAMSEL)) return [];
-      return [
-        {
-          id: 'white_hart:damsel',
-          label: 'The White Hart replaces the Damsel: they cannot both be in play',
-          done: false,
-          blocking: true,
-        },
-      ];
     },
     dayActions(ctx) {
       const today = ctx.ability.used && ctx.state.day === ctx.n;

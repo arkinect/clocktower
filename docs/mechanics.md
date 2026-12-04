@@ -313,8 +313,8 @@ All are fixed at setup and held by the Storyteller.
 Characters made for this app, not official ones. They are left off the default script (a Storyteller adds them), and marked
 `homebrew`, which is how an exported script spells them out in full for other Clocktower tools.
 
-| Character  | Type     | Built | Acts                   | Needs                                                                                 |
-| ---------- | -------- | ----- | ---------------------- | ------------------------------------------------------------------------------------- |
-| Inquisitor | Outsider | yes   | Nomination, once       | day action, `registers` (alignment), as the Golem                                     |
-| Witch King | Demon    | yes   | Each night\*           | picker `modes`; conditions, day action: the Witch's curse, on nominees; `attemptKill` |
-| White Hart | Outsider | yes   | First night, any guess | `setupRules.standsIn` for the Damsel; day action; jinx with the Huntsman              |
+| Character  | Type     | Built | Acts                   | Needs                                                                                         |
+| ---------- | -------- | ----- | ---------------------- | --------------------------------------------------------------------------------------------- |
+| Inquisitor | Outsider | yes   | Nomination, once       | day action, `registers` (alignment), as the Golem                                             |
+| Witch King | Demon    | yes   | Each night\*           | picker `modes`; conditions, day action: the Witch's curse, on nominees; `attemptKill`         |
+| White Hart | Outsider | yes   | First night, any guess | `setupRules.standsIn` (replaces the Damsel on the script); day action; jinx with the Huntsman |

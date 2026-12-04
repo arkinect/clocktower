@@ -95,8 +95,9 @@ const SHEET = [
   moonchild,
   goon,
   butler,
-  damsel,
+  // Before the Damsel, which it replaces: a script listing both ("All roles") keeps the one listed last.
   whiteHart,
+  damsel,
   zealot,
   mezepheles,
   devilsAdvocate,

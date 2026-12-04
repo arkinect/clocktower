@@ -90,9 +90,8 @@ function drawCharacters(s: GameState, rng: Rng, chosen: Chosen): RoleId[] | null
   const outsiders = pool('outsider').slice(0, after[1]);
   const all = [...evil, ...towns, ...outsiders];
   for (const role of all.slice()) {
-    for (const alternatives of requirements(r.w.script, role)) {
-      const needed = alternatives.find((x) => r.onScript(x));
-      if (!needed || alternatives.some((x) => all.includes(x))) continue;
+    for (const needed of requirements(r.w.script, role)) {
+      if (all.includes(needed) || !r.onScript(needed)) continue;
       const sameType = all.filter((x) => roleDef(x).type === roleDef(needed).type);
       if (sameType.length) all[all.indexOf(rng.pick(sameType))] = needed;
     }
@@ -101,8 +100,7 @@ function drawCharacters(s: GameState, rng: Rng, chosen: Chosen): RoleId[] | null
   const wanted = counts(all);
   const fits = PLAYER_TYPES.every((t, i) => all.filter((x) => roleDef(x).type === t).length === wanted[i]);
   const rules = all.map((x) => roleDef(x).setupRules);
-  if (!fits || all.some((x) => requirements(r.w.script, x).some((alts) => !alts.some((q) => all.includes(q)))))
-    return null;
+  if (!fits || all.some((x) => requirements(r.w.script, x).some((q) => !all.includes(q)))) return null;
   return rules.some((x) => x?.excludes?.some((e) => all.includes(e))) ? null : all;
 }
 

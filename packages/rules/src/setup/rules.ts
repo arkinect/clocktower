@@ -145,9 +145,8 @@ export function suggestDistribution(s: GameState, rng: Rng): Record<string, Role
     const all = [...picked, ...towns, ...outsiders];
     let stuck = false;
     for (const role of [...all]) {
-      for (const alternatives of requirements(r.w.script, role)) {
-        if (alternatives.some((x) => all.includes(x))) continue;
-        const needed = alternatives.find((x) => r.onScript(x)) ?? (alternatives[0] as RoleId);
+      for (const needed of requirements(r.w.script, role)) {
+        if (all.includes(needed)) continue;
         const slot = all.findIndex((x) => roleDef(x).type === roleDef(needed).type);
         if (slot >= 0 && r.onScript(needed)) {
           all[slot] = needed;
@@ -295,12 +294,11 @@ export function setupChecklist(s: GameState): CheckItem[] {
     if (hook) items.push(...hook(new HookCtx(r, a)));
   }
   for (const role of new Set(inPlay)) {
-    for (const alternatives of requirements(r.w.script, role)) {
-      const names = alternatives.map((x) => `the ${roleDef(x).name}`).join(' or ');
+    for (const needed of requirements(r.w.script, role)) {
       items.push({
-        id: `requires:${role}:${alternatives.at(-1)}`,
-        label: `${roleDef(role).name} needs ${names} in play`,
-        done: alternatives.some((x) => inPlay.includes(x)),
+        id: `requires:${role}:${needed}`,
+        label: `${roleDef(role).name} needs the ${roleDef(needed).name} in play`,
+        done: inPlay.includes(needed),
         blocking: true,
       });
     }

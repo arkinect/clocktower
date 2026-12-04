@@ -14,11 +14,9 @@ export const marionetteHuntsman = defineJinx({
   handling: 'engine',
   source: DJINN,
   hooks: {
-    // The official jinx, but for a script where the White Hart stands in for an absent Damsel: only a real Huntsman
-    // brings a White Hart, so nothing is added.
+    // Not on a script where another character replaces the Damsel (the White Hart): only a real Huntsman brings that one.
     checklist: (r) =>
-      believes(r, MARIONETTE, HUNTSMAN) &&
-      (r.onScript(DAMSEL) || requirements(r.w.script, HUNTSMAN).every((alts) => alts.length === 1))
+      believes(r, MARIONETTE, HUNTSMAN) && requirements(r.w.script, HUNTSMAN).includes(DAMSEL)
         ? [
             {
               id: 'jinx:marionette:huntsman',
