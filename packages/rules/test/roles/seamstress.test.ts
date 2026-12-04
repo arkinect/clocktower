@@ -18,4 +18,10 @@ describe('Seamstress', () => {
     s.submit({ ann: [] }).nextNight();
     expect(s.specs('ann')).toHaveLength(1);
   });
+  it('says when the two are the same alignment', () => {
+    const s = scene(cast)
+      .start()
+      .submit({ ann: ['bo', 'di'] });
+    expect(s.truth('ann')).toEqual(['bo and di are the same alignment.']);
+  });
 });

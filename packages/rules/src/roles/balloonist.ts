@@ -65,6 +65,7 @@ export const balloonist = defineRole<State>({
           alternatives: others.map((x) => player(x)),
           // True is a player of a different character type than last night's, and false is one of the same.
           real: differs.length ? player(ctx.rng('real').pick(differs)) : null,
+          truths: differs.map((x) => player(x)),
           lies: others.filter((x) => !differs.includes(x)).map((x) => player(x)),
         });
         // Whoever the answer going out names; a written answer that names nobody leaves tomorrow open.

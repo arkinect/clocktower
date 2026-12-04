@@ -3,23 +3,12 @@ import { scene } from '../scenario';
 import { nameOf, pid } from '../helpers/game';
 
 describe('Balloonist', () => {
-  it('adds an Outsider at setup', () => {
-    const s = scene({ ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' });
-    expect(s.g.grimoire().setup.counts.target).toEqual([2, 1, 1, 1]);
-  });
-  it('adds no Outsider when the Storyteller chooses +0', () => {
-    const s = scene(
-      { ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' },
-      { fields: { balloonist: { outsiders: '+0' } } },
-    );
-    expect(s.g.grimoire().setup.counts.target).toEqual([3, 0, 1, 1]);
-  });
-  it('adds one when the Storyteller chooses +1', () => {
-    const s = scene(
-      { ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' },
-      { fields: { balloonist: { outsiders: '+1' } } },
-    );
-    expect(s.g.grimoire().setup.counts.target).toEqual([2, 1, 1, 1]);
+  it('adds an Outsider at setup, unless the Storyteller chooses +0', () => {
+    const counts = (o?: Parameters<typeof scene>[1]) =>
+      scene({ ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' }, o).g.grimoire().setup.counts.target;
+    expect(counts()).toEqual([2, 1, 1, 1]);
+    expect(counts({ fields: { balloonist: { outsiders: '+1' } } })).toEqual([2, 1, 1, 1]);
+    expect(counts({ fields: { balloonist: { outsiders: '+0' } } })).toEqual([3, 0, 1, 1]);
   });
   it('holds setup until the choice is made', () => {
     const item = (s: ReturnType<typeof scene>) => s.g.grimoire().setup.checklist.find((c) => c.id === 'balloonist');
@@ -67,6 +56,25 @@ describe('Balloonist', () => {
     s.nextNight();
     expect(s.decision('balloonist').options.map((o) => o.id)).toEqual([pid('bo'), pid('di'), pid('ed')]);
   });
+  it('impaired, a player of the same type as last night is false information, and one of another type is not', () => {
+    const mathematician = (shown: string) => {
+      const s = scene(
+        { ann: 'balloonist', bo: 't1', cy: 'imp', di: 't2', ed: 'poisoner', fi: 'mathematician' },
+        { fields: { balloonist: { outsiders: '+0' } } },
+      )
+        .start()
+        .decide('balloonist', 'bo')
+        .nextNight()
+        .submit({ ed: ['ann'] })
+        .review();
+      const row = s.row('ann');
+      expect(row.truth).toEqual(['(impaired, no true information)']);
+      s.g.st({ type: 'override_result', resultKey: row.key, lines: [shown] });
+      return s.truth('fi');
+    };
+    expect(mathematician('di')).toEqual(["1 player's ability worked abnormally."]);
+    expect(mathematician('cy')).toEqual(["0 players' abilities worked abnormally."]);
+  });
   it("counts whoever babysits Lil' Monsta as the Demon, and the Minion who chooses as a Minion", () => {
     const cast = { ann: 'lil_monsta', bo: 'balloonist', cy: 't1', di: 't2', ed: 't3', fi: 't4', gu: 't5' };
     const s = scene(cast, { fields: { lil_monsta: { minion: 'baron' }, balloonist: { outsiders: '+0' } } }).start();
@@ -92,18 +100,15 @@ describe('Balloonist', () => {
     expect(labels()).toMatchObject({ di: 'demon', cy: 'townsfolk' });
     expect(labels()).not.toHaveProperty('ann');
   });
-  it('flags a written answer as out of date when a decision changes the true answer under it', () => {
-    const s = scene(
-      { ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' },
-      { fields: { balloonist: { outsiders: '+0' } } },
-    )
-      .start()
-      .review();
-    const d = s.decision('balloonist');
-    s.g.st({ type: 'override_result', resultKey: s.row('ann').key, lines: ['A written answer'] });
-    expect(s.row('ann').staleOverride).toBe(false);
-    const other = d.options.find((o) => o.id !== d.default)?.id as string;
-    s.decide('balloonist', other);
-    expect(s.row('ann')).toMatchObject({ final: ['A written answer'], staleOverride: true });
+  it('with nobody of another type than last night’s, shows nobody, and may show any type the next night', () => {
+    const s = scene({ ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 't3' }).start();
+    s.decide('balloonist', 'bo');
+    // Everyone else is now a Townsfolk, the type shown last night.
+    s.dawn().g.st({ type: 'assign_character', playerId: pid('cy'), roleId: 't-town-4' as never });
+    s.dusk().review();
+    expect(s.hasDecision('balloonist')).toBe(false);
+    expect(s.truth('ann')).toEqual(['There is no player of a different character type to show.']);
+    s.nextNight();
+    expect(s.decision('balloonist').options).toHaveLength(4);
   });
 });

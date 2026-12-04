@@ -79,24 +79,28 @@ describe('a type-count override', () => {
   const counts = (g: TestGame) => g.grimoire().setup.counts;
   const total = (g: TestGame) => counts(g).target.reduce((a, b) => a + b, 0);
 
-  it('goes back to the default when a late joiner is seated', () => {
-    const g = overridden();
-    join(g, 'Hal');
-    expect(counts(g).source).toBe('default');
-    expect(total(g)).toBe(8);
+  it('goes back to the default when a player is seated, removed or left out', () => {
+    const joined = overridden();
+    join(joined, 'Hal');
+    expect(counts(joined).source).toBe('default');
+    expect(total(joined)).toBe(8);
+    const removed = overridden();
+    removed.st({ type: 'remove_player', playerId: pid('Gus') });
+    expect(counts(removed).source).toBe('default');
+    expect(total(removed)).toBe(6);
+    const left = overridden();
+    left.st({ type: 'set_seating', order: names.slice(0, 6).map(pid) });
+    expect(counts(left).source).toBe('default');
   });
 
-  it('goes back to the default when a player is removed', () => {
-    const g = overridden();
-    g.st({ type: 'remove_player', playerId: pid('Gus') });
-    expect(counts(g).source).toBe('default');
-    expect(total(g)).toBe(6);
-  });
-
-  it('goes back to the default when the seating leaves someone out', () => {
-    const g = overridden();
-    g.st({ type: 'set_seating', order: names.slice(0, 6).map(pid) });
-    expect(counts(g).source).toBe('default');
+  it('stays once the game is under way, though a Traveller then takes a seat', () => {
+    const traveller = TRAVELLER[0] as RoleId;
+    const g = cast(FIVE, [traveller]);
+    g.st({ type: 'set_type_counts', counts: [2, 1, 1, 1] });
+    begin(g);
+    g.as(null, { type: 'join', id: pid('Vi'), name: 'Vi', rolePreference: 'none', wantsStoryteller: false });
+    g.st({ type: 'add_traveller', playerId: pid('Vi'), roleId: traveller, alignment: 'good' });
+    expect(g.state.setup.rules.countsOverride).toEqual([2, 1, 1, 1]);
   });
 
   it('stays when the same players only change seats', () => {
@@ -137,21 +141,18 @@ describe('the night countdown', () => {
     expect(deadline()).toBe(g.now + 30_000);
   });
 
-  it('clear_submission lets a player choose again, while choices are still being collected', () => {
+  it('clear_submission takes back a choice, while choices are collected and in review', () => {
     const g = begin(cast(FIVE));
+    const submitted = () => g.view(pid('Ann')).me.submitted;
     g.as(pid('Ann'), { type: 'submit_night', actions: {} });
-    expect(g.view(pid('Ann')).me.submitted).toBe(true);
+    expect(submitted()).toBe(true);
     g.st({ type: 'clear_submission', playerId: pid('Ann') });
-    expect(g.view(pid('Ann')).me.submitted).toBe(false);
-  });
-
-  it('clear_submission works in review too, to take back a choice the Storyteller entered there', () => {
-    const g = begin(cast(FIVE));
+    expect(submitted()).toBe(false);
     g.st({ type: 'close_collecting', force: true });
     g.st({ type: 'submit_for', playerId: pid('Ann'), actions: {} });
-    expect(g.view(pid('Ann')).me.submitted).toBe(true);
+    expect(submitted()).toBe(true);
     g.st({ type: 'clear_submission', playerId: pid('Ann') });
-    expect(g.view(pid('Ann')).me.submitted).toBe(false);
+    expect(submitted()).toBe(false);
   });
 });
 
@@ -175,5 +176,51 @@ describe('remove_traveller', () => {
     expect(s.state.players.get(vi)?.removal).toMatchObject({ kind: 'left' });
     expect(held()).toEqual([]);
     expect(s.g.rejected(ST, { type: 'remove_traveller', playerId: pid('a') })).toBe('Only a Traveller can leave.');
+  });
+});
+
+describe('a night choice', () => {
+  // Each refusal is checked as the phone would send it, with the reason the player is shown.
+  const cast = { ann: 'witch_king', bo: 'fortune_teller', cy: 'poisoner', di: 'juggler', ed: 't3', fi: 'philosopher' };
+  const night1 = () => {
+    const s = scene(cast, { fields: { fortune_teller: { herring: 'ed' } } })
+      .start()
+      .dawn();
+    s.act('juggler', 'juggled', ['yes']);
+    return s.dusk();
+  };
+  const refusal = (s: ReturnType<typeof night1>, who: string, choice: Record<string, unknown> | undefined) => {
+    const spec = s.specs(who)[0];
+    if (!spec) throw new Error(`${who} has no picker`);
+    return s.g.rejected(pid(who), { type: 'submit_night', actions: choice ? { [spec.key]: choice as never } : {} });
+  };
+
+  it.each([
+    ['nothing at all', 'cy', undefined, 'Poisoner: make a choice before submitting.'],
+    ['a decline that is not allowed', 'cy', { decline: true, values: [] }, 'Poisoner: you must choose.'],
+    ['too many players', 'cy', { values: ['bo', 'ed'] }, 'Poisoner: choose 1 option(s).'],
+    ['someone not offered', 'cy', { values: ['nobody'] }, 'Poisoner: "Player" is not a legal choice.'],
+    ['the same player twice', 'bo', { values: ['ed', 'ed'] }, 'Fortune Teller: choose different players.'],
+    ['no mode where one is needed', 'ann', { values: ['bo'] }, 'Witch King: choose Curse or Kill.'],
+    ['too many rows', 'ann', { mode: 'curse', values: ['bo', 'cy', 'ed'] }, 'Witch King: at most 2 rows.'],
+    ['no rows', 'ann', { mode: 'curse', values: [] }, 'Witch King: fill in at least one row.'],
+    ['half a row', 'di', { values: ['bo'] }, 'Juggler: fill in every part of each row.'],
+  ])('is refused with %s', (_case, who, choice, error) => {
+    const s = night1();
+    const sent =
+      choice && 'values' in choice ? { ...choice, values: (choice.values as string[]).map(s.value) } : choice;
+    expect(refusal(s, who, sent)).toBe(error);
+  });
+
+  it('is kept as sent when it is legal, a decline as a bare decline, and a mode only where there are modes', () => {
+    const s = night1();
+    const key = (who: string) => s.specs(who)[0]?.key as string;
+    s.g.as(pid('ann'), { type: 'submit_night', actions: { [key('ann')]: { mode: 'kill', values: [pid('ed')] } } });
+    s.g.as(pid('cy'), { type: 'submit_night', actions: { [key('cy')]: { mode: 'x', values: [pid('ed')] } } });
+    s.g.as(pid('fi'), { type: 'submit_night', actions: { [key('fi')]: { decline: true, values: ['empath'] } } });
+    const sub = (who: string) => s.night.submissions.get(pid(who))?.actions[key(who)];
+    expect(sub('ann')).toEqual({ mode: 'kill', values: [pid('ed')] });
+    expect(sub('cy')).toEqual({ values: [pid('ed')] });
+    expect(sub('fi')).toEqual({ decline: true, values: [] });
   });
 });

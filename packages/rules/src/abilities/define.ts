@@ -189,8 +189,11 @@ export interface SetupRules {
   choice?: { field: string; options: readonly string[] };
   /** Adjust the [townsfolk, outsiders, minions, demons] target. */
   counts?(c: Counts, q: SetupQuery): void;
-  /** Runs after every other count rule (a choice that depends on them). */
-  late?: boolean;
+  /**
+   * When it runs: `true` after the ordinary count rules (one that takes away what they may have added), `'last'` after
+   * every other one (a choice that depends on them all).
+   */
+  late?: boolean | 'last';
   /** Characters that must be in play with this one. */
   requires?: readonly RoleId[];
   /** Characters a suggested distribution never pairs with this one. */

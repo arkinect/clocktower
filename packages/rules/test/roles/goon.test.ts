@@ -12,7 +12,17 @@ describe('Goon', () => {
     expect(s.alignment('ann')).toBe('evil');
     expect(s.impaired('bo')).toBe(true);
     expect(s.impaired('ed')).toBe(false);
+    // The drunk Poisoner's choice does nothing.
     expect(s.impaired('ann')).toBe(false);
+  });
+  it('a Fortune Teller who chose them hears the opposite', () => {
+    const s = scene({ ...cast, di: 'fortune_teller' })
+      .start()
+      .submit({ di: ['ann', 'cy'] })
+      .review();
+    expect(s.row('di').causes.join(' ')).toMatch(/Goon/);
+    expect(s.row('di').truth[0]).toMatch(/Yes/);
+    expect(s.row('di').suggested[0]).toMatch(/No/);
   });
   it('is told at dawn that they changed sides, each time they do', () => {
     const s = scene(cast)
@@ -42,5 +52,56 @@ describe('Goon', () => {
     s.submit({ bo: ['ann'] }).dawn();
     expect(s.alignment('ann')).toBe('good');
     expect(s.inbox('ann')).not.toContain('You are now');
+  });
+
+  it("a Philosopher who gains the Goon's ability: the first to choose them is drunk, and they take that side", () => {
+    const s = scene({ ann: 'philosopher', bo: 'poisoner', cy: 'imp', di: 'empath', ed: 'butler' }, { extra: ['goon'] })
+      .start()
+      .submit({ ann: ['goon'] })
+      .dawn()
+      .dusk()
+      .submit({ bo: ['ann'] })
+      .dawn();
+    expect(s.alignment('ann')).toBe('evil');
+    expect(s.impaired('bo')).toBe(true);
+    expect(s.impaired('ann')).toBe(false);
+  });
+
+  it('a Cannibal who ate the Goon has its ability; one shown the Goon for an evil meal does not', () => {
+    const cast = { ann: 'cannibal', bo: 'imp', cy: 'poisoner', di: 'goon', ed: 'empath', fi: 'sailor' };
+    const real = scene(cast).start().dawn();
+    real
+      .execute('di')
+      .dusk()
+      .submit({ cy: ['ann'] })
+      .dawn();
+    expect(real.alignment('ann')).toBe('evil');
+    expect(real.impaired('cy')).toBe(true);
+    expect(real.impaired('ann')).toBe(false);
+
+    const fake = scene(cast).start().dawn();
+    fake.execute('cy');
+    fake.act('cannibal', 'fake_eat', ['goon']);
+    fake
+      .dusk()
+      .submit({ bo: ['ann'] })
+      .dawn();
+    expect(fake.alignment('ann')).toBe('good');
+    expect(fake.impaired('bo')).toBe(false);
+  });
+
+  it('a Marionette who thinks they are the Goon changes nothing when chosen', () => {
+    const s = scene(
+      { ann: 'marionette', bo: 'poisoner', cy: 'imp', di: 'empath', ed: 'butler' },
+      { believed: { ann: 'goon' } },
+    )
+      .start()
+      .submit({ bo: ['ann'] })
+      .review();
+    // The review does not speak of a Goon who is not there, nor count one as failing.
+    expect(JSON.stringify(s.res)).not.toMatch(/chose the Goon|Goon had no effect/);
+    s.dawn();
+    expect(s.impaired('bo')).toBe(false);
+    expect(s.impaired('ann')).toBe(true);
   });
 });

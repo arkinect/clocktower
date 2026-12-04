@@ -1,7 +1,7 @@
 // Read helpers over a game state. Everything a hook may ask about the world, and nothing that changes it.
 import type { Alignment, CharacterType, PlayerId, RoleId } from '@ct/protocol';
 import { allRoles, findRole, makesDemon, roleDef } from '../abilities/registry';
-import type { GameEvent, GameState, Moment, Player } from '../model/state';
+import type { GameState, Moment, Player } from '../model/state';
 import { isAutoplay, momentOrder } from '../model/state';
 import type { Instance, RoleDef } from '../abilities/define';
 
@@ -134,8 +134,6 @@ export class Reader {
   };
 
   areNeighbours = (a: PlayerId, b: PlayerId) => this.seatDistance(a, b) === 1;
-
-  eventsAt = (at: Moment): GameEvent[] => this.w.events.filter((e) => e.at.kind === at.kind && e.at.n === at.n);
 
   /** The latest value any holder of a role stored in a setup field, even one that has since gone. */
   setupValue(role: RoleId, field: string): string | null {

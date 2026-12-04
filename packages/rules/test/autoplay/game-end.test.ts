@@ -1,5 +1,7 @@
 // The app decides when the game is over, and who won. The tables of docs/autoplay.md, Game end.
 import { describe, expect, it } from 'vitest';
+import { decide } from '../../src/phases/autoplay';
+import { newAutoplay } from '../../src/model/state';
 import { auto, drunk } from './lib';
 
 const base = { ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3', flo: 't4', gus: 'o1' };
@@ -31,11 +33,18 @@ describe('the Demon dead', () => {
     expect(s.tell).toEqual(['cy died in the night.']);
   });
 
+  it('shot by day, with a Scarlet Woman to take over at dusk: the game goes on', () => {
+    const s = auto({ ...base, bo: 'scarlet_woman', cy: 'slayer' }).night();
+    expect(s.claim('slayer', 'shot', 'cy', 'ann')).toEqual(['cy shoots ann.', 'ann dies.']);
+    s.dusk().night({ bo: ['di'] });
+    expect(s.over).toBeUndefined();
+    expect(s.g.state.autoplay?.demonDead).toBe(false);
+  });
+
   it('at night, with nobody to take over, is won at that dawn', () => {
     const s = auto({ ...base, bo: 't4', flo: 'm1' })
       .night()
       .dusk();
-    s.g.state.players.get(s.g.ids[0] as never);
     // The only Minion dies, then the Imp kills themself.
     s.night({ ann: ['flo'] })
       .dusk()
@@ -78,6 +87,17 @@ describe('wins at once', () => {
     s.execute('cy');
     expect(s.over).toBe('evil');
   });
+
+  it('two left at dawn, one of them the Demon', () => {
+    const s = auto({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3' })
+      .night()
+      .dusk('bo')
+      .night({ ann: ['di'] })
+      .dusk();
+    expect(s.over).toBeUndefined();
+    s.night({ ann: ['cy'] });
+    expect(s.over).toBe('evil');
+  });
 });
 
 describe('the Mastermind', () => {
@@ -92,11 +112,8 @@ describe('the Mastermind', () => {
     expect(s.over).toBe(winner);
   });
 
-  it('and nobody executed: good wins when the town wakes', () => {
+  it('and nobody executed: good wins at once, as the day ends', () => {
     const s = auto(cast).night().dusk('ann').night().execute(null);
-    expect(s.over).toBeUndefined();
-    s.g.sw({ type: 'begin_night' });
-    s.night();
     expect(s.over).toBe('good');
   });
 
@@ -160,6 +177,17 @@ describe('the Al-Hadikhia', () => {
     expect(s.tell).toEqual(['di died in the night.', 'The Al-Hadikhia chose cy, di and ed.']);
   });
 
+  it('brings two back to life in one night, and the table is told so', () => {
+    const s = auto(cast).night().dusk('cy');
+    s.night({ ann: ['di', 'ed', 'flo'] }, { ...all('die'), flo: ['live'] }).dusk();
+    s.night({ ann: ['cy', 'di', 'gus'] }, { ...all('live'), gus: ['die'] });
+    expect(s.tell).toEqual([
+      'gus died in the night.',
+      'cy and di are alive again.',
+      'The Al-Hadikhia chose cy, di and gus.',
+    ]);
+  });
+
   const jinx = { ...cast, bo: 'mastermind' };
   it.each([
     ['live', 'evil'],
@@ -168,6 +196,12 @@ describe('the Al-Hadikhia', () => {
     const s = auto(jinx).night().dusk('ann');
     s.night({ ann: ['cy', 'di', 'ed'] }, all(choice));
     expect(s.over).toBe(winner);
+  });
+
+  it('executed with a Mastermind and fewer than 3 good players: choosing no one, good wins on waking', () => {
+    const s = auto({ ann: 'al_hadikhia', bo: 'mastermind', cy: 'poisoner', di: 't1', ed: 't2' }).night().dusk('ann');
+    s.night();
+    expect(s.over).toBe('good');
   });
 
   it('executed with a poisoned Mastermind: no jinx', () => {
@@ -188,5 +222,23 @@ describe('the Al-Hadikhia', () => {
     g.wait(200).sw({ type: 'skip_questions' }).autopilot();
     g.sw({ type: 'call_dawn' });
     expect(['good', 'evil']).toContain(s.over);
+  });
+});
+
+describe('two ends at once', () => {
+  const winner = (...ws: ('good' | 'evil' | null)[]) => {
+    const a = newAutoplay();
+    decide(
+      a,
+      ws.map((w, i) => ({ key: `k${i}`, winner: w, reason: '' })),
+    );
+    return a.over;
+  };
+
+  it('good wins a tie; otherwise the first says who won; none, nothing is decided', () => {
+    expect(winner('evil', 'good')).toEqual({ winner: 'good' });
+    expect(winner('evil', null)).toEqual({ winner: 'evil' });
+    expect(winner(null, 'evil')).toEqual({ winner: null });
+    expect(winner()).toBeNull();
   });
 });

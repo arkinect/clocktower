@@ -12,7 +12,8 @@ export const goon = defineRole({
   flags: { passive: true },
   ability: {
     onChosen(ctx, chooser) {
-      if (ctx.ability.origin.kind !== 'character' || ctx.believed) return;
+      // Gained abilities count too (a Philosopher's, a Cannibal's real meal); one only believed in does nothing.
+      if (ctx.believed) return;
       const me = ctx.holder;
       if (!ctx.run.markChosen(`goon:${me}`)) return;
       if (ctx.impaired) {

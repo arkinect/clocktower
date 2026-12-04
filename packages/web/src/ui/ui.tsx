@@ -228,7 +228,8 @@ export function Info({ label, children }: { label: string; children: ReactNode }
         className={styles['infoButton']}
         aria-label={label}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        // Always opens: a phone's tap can hover and focus the button first, and a toggle would then close it.
+        onClick={() => setOpen(true)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
       >

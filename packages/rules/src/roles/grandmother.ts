@@ -38,6 +38,7 @@ export const grandmother = defineRole<State>({
             fake: playerCharacter(fakeChild, rng.pick(ctx.script)),
             // A good player and their character, linked to nobody. False is another good character for any player.
             real: kin.length ? ctx.rng('real').pick(kin) : null,
+            truths: kin,
             lies: others.flatMap((x) =>
               ctx.script
                 .filter((r) => goodRole(r) && !kin.some((k) => k.player === x && k.role === r))

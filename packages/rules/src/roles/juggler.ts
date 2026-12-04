@@ -10,8 +10,29 @@ interface State {
   characters?: Record<string, RoleId | null> | null;
 }
 
-/** Today's answer, which belongs to every holder of the ability (the Cannibal's jinx). */
-const juggled = (ctx: AbilityCtx<State>) => ctx.peers.some((a) => a.state.juggled);
+/** The Juggler themself, or a Drunk who thinks they are one: the Cannibal's copy is hidden from its holder. */
+const ownsIt = (a: Instance) => !masked(a);
+
+/**
+ * The 1st day the holder has the ability: day 1 from the start, or the day after it was gained (a Philosopher's
+ * choice).
+ */
+const firstDay = (a: Instance): number => Math.max(1, a.activeFrom.n + 1);
+
+/**
+ * The Juggler whose guesses count tonight: their own, or, for the Cannibal's hidden copy, those of the Juggler whose
+ * 1st day it was (the jinx).
+ */
+function guesser(ctx: AbilityCtx<State>): AbilityCtx<State>['peers'][number] | undefined {
+  if (ownsIt(ctx.ability)) return ctx.ability;
+  return ctx.peers.find((a) => ownsIt(a) && firstDay(a) === ctx.n && a.state.juggled);
+}
+
+/** Tonight follows the guesser's 1st day, and they guessed publicly. */
+function juggledToday(ctx: AbilityCtx<State>): boolean {
+  const g = guesser(ctx);
+  return !!g && firstDay(g) === ctx.n && !!g.state.juggled;
+}
 
 /**
  * The character a guess about this player is checked against. Whoever has changed since the guesses (a Minion made the
@@ -19,24 +40,17 @@ const juggled = (ctx: AbilityCtx<State>) => ctx.peers.some((a) => a.state.juggle
  * either way.
  */
 function whenGuessed(ctx: AbilityCtx<State>, player: PlayerId): RoleId | null {
-  const then = ctx.peers.find((a) => a.state.characters)?.state.characters?.[player];
+  const then = guesser(ctx)?.state.characters?.[player];
   return then && then !== ctx.character(player) ? then : ctx.registers(player, 'character').character;
 }
-
-/** The Juggler themself, or a Drunk who thinks they are one: the Cannibal's copy is hidden from its holder. */
-const ownsIt = (a: Instance) => !masked(a);
 
 /**
  * The guesses the Juggler entered tonight, as player and character pairs. A Cannibal's hidden copy reads the executed
  * Juggler's (the jinx).
  */
 function guessesOf(ctx: AbilityCtx<State>): { player: PlayerId; role: RoleId }[] {
-  const values = ctx.choice.length
-    ? ctx.choice
-    : (ctx.peers
-        .filter(ownsIt)
-        .map((a) => ctx.choiceOf(a))
-        .find((c) => c.length) ?? []);
+  const g = guesser(ctx);
+  const values = ctx.choice.length ? ctx.choice : g ? ctx.choiceOf(g) : [];
   const out: { player: PlayerId; role: RoleId }[] = [];
   for (let i = 0; i + 1 < values.length; i += 2) {
     out.push({ player: values[i] as PlayerId, role: values[i + 1] as RoleId });
@@ -68,14 +82,14 @@ export const juggler = defineRole<State>({
     "On your 1st day, publicly guess up to 5 players' characters. That night, you learn how many you got correct.",
   reminder:
     'On the Day tab, record whether they guessed publicly. If they did, that night they enter their own guesses and learn how many were right.',
-  night: { other: 340, note: 'Night 1 only, if they guessed publicly' },
+  night: { other: 340, note: 'Only the night after their 1st day, if they guessed publicly' },
   initialState: () => ({ juggled: null }),
   ability: {
-    wakes: (ctx) => ctx.n === 1 && juggled(ctx),
+    wakes: juggledToday,
     // Executed on their 1st day and eaten by the Cannibal: the dead Juggler still enters the guesses, for the jinx.
     wakesDead: (ctx) =>
-      ctx.n === 1 &&
       ownsIt(ctx.ability) &&
+      ctx.n === firstDay(ctx.ability) &&
       ctx.peers.some(
         (a) => !ownsIt(a) && a.activeUntil !== 'removed' && a.holder.kind === 'player' && ctx.isAlive(a.holder.id),
       ),
@@ -93,8 +107,8 @@ export const juggler = defineRole<State>({
       };
     },
     dayActions(ctx) {
-      if (ctx.n !== 1 || !ctx.firstPeer) return [];
-      const recorded = ctx.peers.find((a) => a.state.juggled != null)?.state.juggled;
+      if (!ownsIt(ctx.ability) || ctx.n !== firstDay(ctx.ability)) return [];
+      const recorded = ctx.state.juggled;
       return [
         {
           action: 'juggled',
@@ -121,7 +135,7 @@ export const juggler = defineRole<State>({
       };
     },
     onClaim(ctx, { values }) {
-      if (ctx.n !== 1 || values[0] !== ctx.holder) return;
+      if (!ownsIt(ctx.ability) || ctx.n !== firstDay(ctx.ability) || values[0] !== ctx.holder) return;
       ctx.setState(guessedToday(ctx));
     },
     resolve(ctx) {

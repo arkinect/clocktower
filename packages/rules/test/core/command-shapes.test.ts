@@ -46,6 +46,19 @@ describe('command shapes', () => {
     }
   });
 
+  it('a command that breaks inside the rules is reported as a bug, with its cause, not as a refusal', () => {
+    const broken = Object.defineProperty({ ...g.state }, 'seats', {
+      get: () => {
+        throw new TypeError('seats unreadable');
+      },
+    });
+    const res = dispatch(broken, ST, { type: 'randomise_seating' }, inputs);
+    expect(res).toMatchObject({ ok: false, error: 'Something went wrong.', internal: true });
+    expect(res.ok === false && res.internal && res.cause).toBeInstanceOf(TypeError);
+    // A refusal is not one.
+    expect(send(ST, { type: 'start_night' })).toEqual({ ok: false, error: 'You cannot do that right now.' });
+  });
+
   it('accepts well-formed commands, including optional and null fields', () => {
     for (const ok of [
       { type: 'end_game' },
