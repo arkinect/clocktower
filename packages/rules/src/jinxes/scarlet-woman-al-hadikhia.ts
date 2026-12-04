@@ -23,7 +23,7 @@ export const scarletWomanAlHadikhia = defineJinx({
       if (!was || !demons.some((id) => id !== was && ctx.character(id) === AL_HADIKHIA)) return null;
       ctx.changeCharacter(was, SCARLET_WOMAN, {
         reason: 'a second Demon came back',
-        alignment: 'natural',
+        // A new character, the same alignment (ruling \"A new character keeps its alignment\").
         keepGranted: true,
         keepTies: true,
         noActTonight: true,

@@ -94,6 +94,12 @@ describe('Scarlet Woman', () => {
     s.execute('ann').dusk();
     expect(s.character('bo')).toBe('scarlet_woman');
   });
+  it('made good, becomes a good Demon', () => {
+    const s = scene(cast).start().dawn();
+    s.g.st({ type: 'set_alignment', playerId: pid('bo'), alignment: 'good' });
+    s.execute('ann').dusk();
+    expect([s.character('bo'), s.alignment('bo')]).toEqual(['imp', 'good']);
+  });
   it('poisoned after the Demon dies by day, not at that dusk nor any after', () => {
     const s = scene(cast).start().dawn();
     s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });

@@ -217,7 +217,10 @@ The rulings the app makes by itself, and their odds, are in [autoplay.md](autopl
 
 A player's inbox keeps the full history of the game. It is not cleared at dusk.
 
-## The Huntsman's Damsel keeps her alignment
+## A new character keeps its alignment
 
-When the Huntsman finds the Damsel she becomes a Townsfolk, and keeps whatever alignment she has: a Damsel made evil
-(by the Mezepheles, say) becomes an evil Townsfolk. A new character does not reset alignment. (Owner, 4 Dec.)
+A player whose character changes during the game keeps their alignment (the wiki's Pit-Hag page: "if you change
+character, you don't change alignment"; "If you are a good player, and are transformed into a Demon, then you are a
+good Demon"). So the Huntsman's Damsel, made evil by the Mezepheles, becomes an evil Townsfolk; a Scarlet Woman or
+Minion made good becomes a good Demon; a Lil' Monsta made good becomes a good Minion. Only the deal at setup gives a
+character its own alignment. (Owner, 4 Dec.)

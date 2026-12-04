@@ -54,7 +54,7 @@ export const huntsman = defineRole({
       });
       ctx.changeCharacter(t, next, {
         reason: 'Huntsman found the Damsel',
-        // A new character, the same alignment: a Damsel made evil is an evil Townsfolk (ruling, 4 Dec).
+        // A new character, the same alignment (ruling "A new character keeps its alignment").
         keepGranted: true,
         keepTies: true,
         startInfo: true,
