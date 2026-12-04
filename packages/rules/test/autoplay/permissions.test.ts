@@ -162,6 +162,25 @@ describe('autoplay permissions', () => {
     expect(characters[0]).toEqual(characters[1]);
   });
 
+  it('the steward runs the table before the deal: renames and removes players, but not themselves', () => {
+    const g = table(6);
+    g.sw({ type: 'steward_rename', playerId: pid('N2'), name: 'Zed' });
+    expect(g.state.players.get(pid('N2'))?.name).toBe('Zed');
+    g.sw({ type: 'steward_remove', playerId: pid('N3') });
+    expect(g.state.players.has(pid('N3'))).toBe(false);
+    expect(g.state.seats.map((x) => x.playerId)).not.toContain(pid('N3'));
+    expect(g.rejected(g.steward, { type: 'steward_remove', playerId: g.steward })).toBe(
+      'The steward cannot be removed.',
+    );
+    expect(g.rejected(pid('N1'), { type: 'steward_remove', playerId: pid('N2') })).toBe(
+      'Only the steward can do that.',
+    );
+    g.sw({ type: 'deal' });
+    expect(g.rejected(g.steward, { type: 'steward_remove', playerId: pid('N2') })).toBe(
+      'You cannot do that right now.',
+    );
+  });
+
   it('fixes the mode once the characters are dealt', () => {
     const g = table(7).sw({ type: 'deal' });
     expect(g.rejected(g.steward, { type: 'leave_autoplay' })).toBe('You cannot do that right now.');

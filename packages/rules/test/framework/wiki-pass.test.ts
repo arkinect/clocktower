@@ -124,6 +124,38 @@ const DOUBLER = fake({
   ability: { wakesTwice: (_ctx, target) => target.roleId === COUNTER },
 });
 
+const DECIDER = fake({
+  id: roleId('w-decider'),
+  name: 'Decider',
+  type: 'townsfolk',
+  abilityText: 'Each night, choose a player: the Storyteller says yes or no.',
+  night: { first: 810, other: 810 },
+  ability: {
+    picker: pick('Decider'),
+    resolve(ctx) {
+      const options = [
+        { id: 'no', label: 'No' },
+        { id: 'yes', label: 'Yes' },
+      ];
+      const said = ctx.decide<string>({
+        key: { kind: 'w_said' },
+        title: 'Say',
+        description: '',
+        options,
+        default: 'no',
+      });
+      ctx.tell([`${ctx.choice[0] ?? 'nobody'}: ${said}`]);
+    },
+  },
+});
+const DECIDER_TWICE = fake({
+  id: roleId('w-decider-twice'),
+  name: 'Decider Twice',
+  type: 'townsfolk',
+  abilityText: 'The Decider acts twice.',
+  ability: { wakesTwice: (_ctx, target) => target.roleId === DECIDER },
+});
+
 const TURNER = fake({
   id: roleId('w-turner'),
   name: 'Turner',
@@ -131,7 +163,10 @@ const TURNER = fake({
   abilityText: 'The first night, the player after you turns evil.',
   night: { first: 700 },
   ability: {
-    resolve: (ctx) => void ctx.changeAlignment(ctx.aliveNeighbours(ctx.holder)[1] as PlayerId, 'evil', 'turned'),
+    resolve(ctx) {
+      const turned = ctx.changeAlignment(ctx.aliveNeighbours(ctx.holder)[1] as PlayerId, 'evil', 'turned');
+      ctx.tell([turned ? 'turned' : 'stopped']);
+    },
   },
 });
 const GUARD = fake({
@@ -216,9 +251,19 @@ const SWAPPER = fake({
   type: 'traveller',
   abilityText: 'Each day, two players swap seats.',
   ability: {
-    dayActions: () => [{ action: 'swap', label: 'Swap', prompt: 'Swap two players.', fields: [] }],
-    applyDayAction(ctx) {
-      ctx.swapSeats(pid('b'), pid('d'));
+    dayActions: (ctx) => [
+      {
+        action: 'swap',
+        label: 'Swap',
+        prompt: 'Swap two players.',
+        fields: [
+          { kind: 'player', label: 'One', options: ctx.seated },
+          { kind: 'player', label: 'Two', options: ctx.seated },
+        ],
+      },
+    ],
+    applyDayAction(ctx, _action, [one, two]) {
+      ctx.swapSeats(one as PlayerId, two as PlayerId);
       return { summary: 'Swapped.', effective: true };
     },
   },
@@ -291,6 +336,19 @@ const LENDER = fake({
     setup(ctx) {
       const demon = ctx.seated.find(ctx.isDemon);
       if (demon) ctx.grant(demon, LENT, { whileSourceWorks: true });
+    },
+  },
+});
+
+const FREE_GIVER = fake({
+  id: roleId('w-free-giver'),
+  name: 'Free Giver',
+  type: 'minion',
+  abilityText: 'The Demon has the Lent ability, for good.',
+  ability: {
+    setup(ctx) {
+      const demon = ctx.seated.find(ctx.isDemon);
+      if (demon) ctx.grant(demon, LENT);
     },
   },
 });
@@ -412,6 +470,12 @@ describe('per-character pass: waking', () => {
     expect(woken.truth('a')).toEqual(['Awake']);
   });
 
+  it('a jinx asked about another character holds only for its own pair', () => {
+    const s = scene({ a: GAINER, b: BYSTANDER, c: 'd1', d: 't2', e: 't3' }, { extra: [GAINED] }).start();
+    expect(s.truth('a')).toEqual(['yes no']);
+    expect(s.truth('b')).toEqual(['no']);
+  });
+
   it('nightEnd sees what happened after its own slot', () => {
     const s = scene({ a: REGRETTER, b: 't1', c: LATE_DRUNK, d: 'd1', e: 't2' }).start().nextNight().review();
     expect(s.res.deaths).toEqual([pid('a')]);
@@ -429,16 +493,37 @@ describe('per-character pass: waking', () => {
     expect(s.truth('a')).toEqual([`You chose ${pid('c')}`, `You chose ${pid('d')}`]);
     expect(new Set(s.res.results.map((r) => r.key)).size).toBe(2);
   });
+  it('wakesTwice: the second act is asked its own decisions', () => {
+    const s = scene({ a: DECIDER, b: DECIDER_TWICE, c: 'd1', d: 't1', e: 't2' })
+      .start()
+      .nextNight()
+      .submit({ a: ['c'] })
+      .review()
+      .answer('a', ['d']);
+    const asked = s.res.decisions.filter((d) => d.key.kind === 'w_said');
+    expect(asked).toHaveLength(2);
+    s.g.st({ type: 'decide', key: asked[1]!.key, option: 'yes' });
+    expect(s.truth('a')).toEqual([`${pid('c')}: no`, `${pid('d')}: yes`]);
+  });
 });
 
 describe('per-character pass: alignment and health', () => {
   it('guardsAlignment stops a change, and the caller is told', () => {
-    const open = scene({ a: TURNER, b: 't1', c: 'd1', d: 't2', e: 't3' }).start().dawn();
-    expect(open.alignment('b')).toBe('evil');
+    const open = scene({ a: TURNER, b: 't1', c: 'd1', d: 't2', e: 't3' }).start();
+    expect(open.truth('a')).toEqual(['turned']);
+    expect(open.dawn().alignment('b')).toBe('evil');
     const held = scene({ a: TURNER, b: 't1', c: 'd1', d: 't2', e: 't3' }, { extra: [GUARD] });
     held.g.st({ type: 'set_storyteller_characters', roleIds: [GUARD] });
-    held.start().dawn();
-    expect(held.alignment('b')).toBe('good');
+    held.start();
+    expect(held.truth('a')).toEqual(['stopped']);
+    expect(held.res.actors.find((x) => x.roleId === TURNER)?.outcome).toBe('b stays good');
+    expect(held.dawn().alignment('b')).toBe('good');
+    // Turning an evil player evil is no change, so there is nothing to stop.
+    const same = scene({ a: TURNER, b: 'm1', c: 'd1', d: 't2', e: 't3' }, { extra: [GUARD] });
+    same.g.st({ type: 'set_storyteller_characters', roleIds: [GUARD] });
+    same.start();
+    expect(same.truth('a')).toEqual(['turned']);
+    expect(same.res.actors.find((x) => x.roleId === TURNER)?.outcome).toBe('');
   });
 
   it('shieldsFrom keeps a holder healthy, even while poisoned', () => {
@@ -478,10 +563,20 @@ describe('per-character pass: alignment and health', () => {
     expect(s.final('a')).toEqual(['The word']);
     s.g.st({ type: 'add_condition', target: pid('b'), condition: 'poisoned' });
     expect(s.final('a')).toEqual(['Another word']);
+    expect(s.row('a').causes).toEqual(['source not working']);
     s.nextNight();
     expect(s.final('a')).toEqual(['The word']);
     s.g.st({ type: 'mark_alive', playerId: pid('b'), alive: false });
     expect(s.final('a')).toEqual(['Another word']);
+  });
+
+  it('a granted ability not tied to its giver works whatever becomes of the giver', () => {
+    const s = scene({ a: 'd1', b: FREE_GIVER, c: 't1', d: 't2', e: 't3' }, { extra: [LENT] }).start();
+    s.g.st({ type: 'add_condition', target: pid('b'), condition: 'poisoned' });
+    expect(s.final('a')).toEqual(['The word']);
+    s.g.st({ type: 'mark_alive', playerId: pid('b'), alive: false });
+    s.nextNight();
+    expect(s.final('a')).toEqual(['The word']);
   });
 
   it('registersOther: one ability makes another player register falsely', () => {
@@ -521,9 +616,14 @@ describe('per-character pass: the day', () => {
 
   it('swapSeats moves players, and neighbours follow', () => {
     const s = scene({ a: SWAPPER, b: 't1', c: 'd1', d: 't2', e: 't3' }).start().dawn();
-    s.act(SWAPPER, 'swap', []);
-    expect(s.state.seats.map((x) => x.playerId)).toEqual([pid('a'), pid('d'), pid('c'), pid('b'), pid('e')]);
-    expect(s.state.publishedSeating).toEqual([pid('a'), pid('d'), pid('c'), pid('b'), pid('e')]);
+    s.act(SWAPPER, 'swap', ['b', 'd']);
+    expect(s.state.seats.map((x) => x.playerId)).toEqual(['a', 'd', 'c', 'b', 'e'].map(pid));
+    expect(s.state.publishedSeating).toEqual(['a', 'd', 'c', 'b', 'e'].map(pid));
+    // The first seat moves like any other, whichever of the two is named first.
+    s.act(SWAPPER, 'swap', ['a', 'c']);
+    s.act(SWAPPER, 'swap', ['e', 'c']);
+    expect(s.state.seats.map((x) => x.playerId)).toEqual(['e', 'd', 'a', 'b', 'c'].map(pid));
+    expect(s.state.publishedSeating).toEqual(['e', 'd', 'a', 'b', 'c'].map(pid));
   });
 
   it('onDusk runs before the night, and can end what a night gave', () => {
@@ -555,11 +655,13 @@ describe('per-character pass: the day', () => {
     s.g.st({ type: 'mark_alive', playerId: pid('a'), alive: false });
     s.execute('c').dusk();
     expect(s.winners()).toEqual(['evil']);
+    expect(s.state.gameEnd[0]?.reason).toMatch(/The winner changes\.$/);
     const drunk = scene({ a: REVERSER, b: 't1', c: 'd1', d: 't2', e: 't3' }).start().dawn();
     drunk.g.st({ type: 'add_condition', target: pid('a'), condition: 'drunk' });
     // Drunk until dusk, and the execution happens at dusk: still drunk when the Demon dies.
     drunk.execute('c').dusk();
     expect(drunk.winners()).toEqual(['good']);
+    expect(drunk.state.gameEnd[0]?.reason).not.toMatch(/The winner changes/);
   });
 });
 
@@ -657,6 +759,37 @@ registerJinx(
     handling: 'engine',
     source: 'test',
     hooks: { wakes: (ctx) => ctx.inPlay.includes(WAKER) },
+  }),
+);
+
+const GAINED = fake({ id: roleId('w-gained'), name: 'Gained', type: 'townsfolk', abilityText: 'Nothing.' });
+const GAINER = fake({
+  id: roleId('w-gainer'),
+  name: 'Gainer',
+  type: 'townsfolk',
+  abilityText: 'The first night, learn whether gaining the Gained, or the Waker, is jinxed for you.',
+  night: { first: 860 },
+  ability: {
+    resolve: (ctx) =>
+      ctx.tell([`${ctx.jinx('onGain', GAINED) ? 'yes' : 'no'} ${ctx.jinx('onGain', WAKER) ? 'yes' : 'no'}`]),
+  },
+});
+const BYSTANDER = fake({
+  id: roleId('w-bystander'),
+  name: 'Bystander',
+  type: 'townsfolk',
+  abilityText: 'The first night, learn whether gaining the Gained is jinxed for you.',
+  night: { first: 861 },
+  ability: { resolve: (ctx) => ctx.tell([ctx.jinx('onGain', GAINED) ? 'yes' : 'no']) },
+});
+registerJinx(
+  defineJinx({
+    a: GAINED,
+    b: GAINER,
+    text: 'The Gainer who gains the Gained is told so.',
+    handling: 'engine',
+    source: 'test',
+    hooks: { onGain: () => true },
   }),
 );
 

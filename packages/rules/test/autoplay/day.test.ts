@@ -1,7 +1,11 @@
 // Nominations, votes, claims, private prompts and the execution. The answer is what the table would see, and no more.
 import { describe, expect, it } from 'vitest';
 import { roleId } from '@ct/protocol';
+import { resolveNight, type GameStateT } from '../../src';
+import { clone } from '../../src/util/clone';
 import { pid } from '../helpers/game';
+import { TOWN } from '../helpers/plain';
+import { scene } from '../scenario';
 import { auto, drunk, type Scene } from './lib';
 
 const base = { ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3', flo: 't4', gus: 'o1' };
@@ -20,6 +24,9 @@ describe('votes', () => {
     s.nominate('flo', 'gus').vote('bo', 'cy', 'ed', 'flo');
     expect(day(s)?.block).toBeNull();
     s.nominate('gus', 'cy').vote('ann', 'bo', 'cy', 'ed', 'flo');
+    expect(day(s)?.block).toEqual({ playerId: pid('cy'), votes: 5 });
+    // Fewer, though enough, changes nothing.
+    s.nominate('ann', 'di').vote('ann', 'bo', 'cy', 'ed');
     expect(day(s)?.block).toEqual({ playerId: pid('cy'), votes: 5 });
   });
 
@@ -83,10 +90,23 @@ describe('what a nomination sets off', () => {
   it('anyone else, or a second time, nothing', () => {
     const s = auto({ ...base, cy: 'virgin' })
       .night()
+      .nominate('flo', 'ed')
       .nominate('bo', 'cy')
       .nominate('di', 'cy');
+    expect(s.alive('flo')).toBe(true);
     expect(s.alive('di')).toBe(true);
     expect(day(s)?.closed).toBe(false);
+  });
+
+  it('a dead Virgin, nothing, and that first nomination spends her ability', () => {
+    const s = auto({ ...base, cy: 'virgin' })
+      .night()
+      .dusk(null)
+      .night({ ann: ['cy'] });
+    expect(s.alive('cy')).toBe(false);
+    s.nominate('di', 'cy');
+    expect(s.alive('di')).toBe(true);
+    expect([...s.g.state.abilities.values()].find((a) => a.roleId === 'virgin')?.used).toBe(true);
   });
 
   it('a drunk Virgin, nothing', () => {
@@ -94,6 +114,18 @@ describe('what a nomination sets off', () => {
       .night()
       .nominate('di', 'cy');
     expect(day(s)?.nominations[0]?.lines).toEqual([]);
+  });
+
+  it('the Inquisitor’s own first nomination kills a good nominee; nobody else’s, and not a second', () => {
+    const s = auto({ ...base, cy: 'inquisitor' })
+      .night()
+      .nominate('di', 'ed');
+    expect(s.alive('ed')).toBe(true);
+    s.nominate('cy', 'flo');
+    expect(s.alive('flo')).toBe(false);
+    s.dusk(null).night({ ann: ['gus'] });
+    s.nominate('cy', 'di');
+    expect(s.alive('di')).toBe(true);
   });
 
   it('the Golem kills, unless it is the Demon, and once', () => {
@@ -113,19 +145,44 @@ describe('what a nomination sets off', () => {
     const s = auto({ ...base, bo: 'witch' })
       .night({ bo: ['di'] })
       .nominate('cy', 'di');
+    // Only the cursed player: cy nominating sets nothing off.
+    expect(s.alive('cy')).toBe(true);
     expect(s.alive('di')).toBe(true);
     s.nominate('di', 'cy');
     expect(s.tell).toEqual(['di nominates cy.', 'di dies.']);
   });
 
-  it('a drunk Witch’s does not', () => {
+  it('a Witch’s curse does nothing once just 3 are alive, and still works with 4', () => {
+    const small = { ann: 'imp', bo: 'witch', cy: 't1', di: 't2', ed: 't3' };
+    const four = auto(small)
+      .night()
+      .dusk()
+      .night({ bo: ['di'], ann: ['ed'] });
+    four.nominate('di', 'cy');
+    expect(four.alive('di')).toBe(false);
+    const three = auto(small)
+      .night()
+      .dusk('cy')
+      .night({ bo: ['di'], ann: ['ed'] });
+    three.nominate('di', 'ann');
+    expect(three.alive('di')).toBe(true);
+  });
+
+  it('a drunk Witch’s does not, nor that of a Witch the Demon killed after she cursed', () => {
     const s = auto({ ...base, bo: 'witch' }, drunk('bo'))
       .night({ bo: ['di'] })
       .nominate('di', 'cy');
     expect(s.alive('di')).toBe(true);
+    const dead = auto({ ...base, bo: 'witch' })
+      .night({ bo: ['ed'] })
+      .dusk(null)
+      .night({ bo: ['di'], ann: ['bo'] });
+    expect(dead.alive('bo')).toBe(false);
+    dead.nominate('di', 'cy');
+    expect(dead.alive('di')).toBe(true);
   });
 
-  it('a Witch King’s cursed player dies when they are nominated', () => {
+  it('either of a Witch King’s two cursed players dies when they are nominated', () => {
     const { g, ...rest } = auto({ ...base, ann: 'witch_king' })
       .night()
       .dusk();
@@ -133,12 +190,51 @@ describe('what a nomination sets off', () => {
     const spec = g.view(pid('ann')).me.actions[0];
     const mode = spec?.modes?.find((m) => m.id.includes('curse'))?.id as string;
     for (const id of g.ids) {
+      const actions = id === pid('ann') ? { [spec?.key as string]: { mode, values: [pid('di'), pid('ed')] } } : {};
+      g.as(id, { type: 'submit_night', actions });
+    }
+    g.autopilot().wait(31).as(g.steward, { type: 'call_dawn' });
+    g.sw({ type: 'nominate', nominator: pid('di'), nominee: pid('cy') });
+    expect(g.player(pid('cy')).life.alive).toBe(true);
+    g.sw({ type: 'nominate', nominator: pid('cy'), nominee: pid('ed') });
+    expect(g.console().tell).toEqual(['cy nominates ed.', 'ed dies.']);
+    g.sw({ type: 'nominate', nominator: pid('flo'), nominee: pid('di') });
+    expect(g.console().tell).toEqual(['flo nominates di.', 'di dies.']);
+  });
+
+  it('a Witch King dead by the time of the nomination sets off no curse', () => {
+    const { g } = auto({ ...base, ann: 'witch_king', bo: 'scarlet_woman', cy: 'slayer' })
+      .night()
+      .dusk();
+    const spec = g.view(pid('ann')).me.actions[0];
+    const mode = spec?.modes?.find((m) => m.id.includes('curse'))?.id as string;
+    for (const id of g.ids) {
       const actions = id === pid('ann') ? { [spec?.key as string]: { mode, values: [pid('di')] } } : {};
       g.as(id, { type: 'submit_night', actions });
     }
     g.autopilot().wait(31).as(g.steward, { type: 'call_dawn' });
-    g.sw({ type: 'nominate', nominator: pid('cy'), nominee: pid('di') });
-    expect(g.console().tell).toEqual(['cy nominates di.', 'di dies.']);
+    // The Scarlet Woman takes over at dusk, so the game goes on.
+    g.sw({ type: 'make_claim', roleId: roleId('slayer'), claim: 'shot', values: [pid('cy'), pid('ann')] });
+    g.sw({ type: 'nominate', nominator: pid('flo'), nominee: pid('di') });
+    expect(g.player(pid('di')).life.alive).toBe(true);
+  });
+});
+
+describe('a new day', () => {
+  it('starts with no nominations and no execution of its own', () => {
+    const s = auto(base).night().nominate('cy', 'di').vote('bo', 'cy', 'di', 'ed').execute('di');
+    s.g.sw({ type: 'begin_night' });
+    s.night();
+    expect(day(s)?.nominations).toEqual([]);
+    expect(s.execute(null).tell).toEqual(['Nobody is executed.']);
+  });
+
+  it('a dead player executed was already dead', () => {
+    const s = auto(base)
+      .night()
+      .dusk()
+      .night({ ann: ['cy'] });
+    expect(s.execute('cy').tell).toEqual(['cy is executed and was already dead.']);
   });
 });
 
@@ -146,11 +242,21 @@ describe('undoing a nomination', () => {
   it('takes it back, with what it spent', () => {
     const s = auto({ ...base, cy: 'virgin' })
       .night()
-      .nominate('bo', 'cy');
-    const id = day(s)?.nominations[0]?.id as number;
+      .nominate('ed', 'flo')
+      .vote('ed');
+    const events = s.g.state.events.length;
+    s.nominate('bo', 'cy');
+    const id = day(s)?.nominations[1]?.id as number;
     expect([...s.g.state.abilities.values()].find((a) => a.roleId === 'virgin')?.used).toBe(true);
     s.g.sw({ type: 'undo_nomination', id });
-    expect(day(s)?.nominations).toEqual([]);
+    // The earlier one stands; the record says what was taken back, and the game is as it was.
+    expect(day(s)?.nominations.map((x) => x.nominee)).toEqual([pid('flo')]);
+    expect(s.g.state.events).toHaveLength(events);
+    expect(s.g.state.autoplay?.record.at(-1)).toMatchObject({
+      kind: 'undone',
+      text: "bo's nomination of cy was entered by mistake.",
+      lines: [],
+    });
     s.nominate('di', 'cy');
     expect(s.tell).toContain('di is executed and dies.');
   });
@@ -198,6 +304,18 @@ describe('claims', () => {
     expect(s.claim('psychopath', 'kill', 'bo', 'ed').at(-1)).toBe('Nothing happens.');
   });
 
+  it('a claim is put only to the character it names', () => {
+    const s = auto(
+      { ...base, bo: 'psychopath', cy: 'slayer' },
+      {
+        setup: (g) => g.st({ type: 'set_script', roleIds: [...g.state.script, roleId('slayer')] }),
+      },
+    ).night();
+    // The Psychopath claiming to be the Slayer shoots nobody, though as the Psychopath bo could kill.
+    expect(s.claim('slayer', 'shot', 'bo', 'di')).toEqual(['bo shoots di.', 'Nothing happens.']);
+    expect(s.alive('di')).toBe(true);
+  });
+
   it('a Psychopath who wins roshambo does not die, and it is asked of everyone', () => {
     const cast = { ...base, bo: 'psychopath' };
     const s = auto(cast).night();
@@ -227,12 +345,30 @@ describe('claims', () => {
     expect(t.g.view(pid('cy')).me.actions[0]?.key).toBe('decoy');
   });
 
+  it('a poisoned Juggler is told no more right than they guessed', () => {
+    const s = auto({ ...base, bo: 'poisoner', cy: 'juggler' }).night();
+    s.claim('juggler', 'juggled', 'cy');
+    s.dusk().done({ bo: ['cy'], cy: ['di', TOWN[1] as string] });
+    const seen = new Set(
+      Array.from({ length: 60 }, (_, i) => {
+        const w = clone(s.g.state) as GameStateT;
+        if (w.phase.kind === 'night') w.phase.seed = i * 7919 + 3;
+        return resolveNight(w)
+          .results.find((r) => r.playerId === pid('cy'))
+          ?.final.join(' ');
+      }),
+    );
+    expect([...seen].sort()).toEqual(['You guessed 0 correctly.', 'You guessed 1 correctly.']);
+  });
+
   it('a Moonchild’s first choice stands', () => {
     const s = auto({ ...base, gus: 'moonchild' })
       .night()
       .dusk()
       .night({ ann: ['gus'] });
     expect(s.claim('moonchild', 'chose', 'cy', 'ed').at(-1)).toBe('Nothing happens.');
+    // Nobody dead can be chosen: that is no choice, so the next one stands.
+    s.claim('moonchild', 'chose', 'gus', 'gus');
     expect(s.claim('moonchild', 'chose', 'gus', 'di').at(-1)).toBe('Nothing happens.');
     s.claim('moonchild', 'chose', 'gus', 'ed');
     // The Imp chooses the dead.
@@ -254,10 +390,19 @@ describe('claims', () => {
       s.g.rejected(s.g.steward, { type: 'make_claim', roleId: roleId(id), claim, values: values.map(pid) });
     expect(make('psychopath', 'kill', ['cy', 'di'])).toBe('That cannot be claimed on this script.');
     expect(make('slayer', 'shot', ['cy'])).toBe('Choose the players.');
+    expect(make('slayer', 'shot', ['cy', 'zz'])).toBe('Choose the players.');
+    expect(make('slayer', 'kill', ['cy', 'ann'])).toBe('That cannot be claimed on this script.');
   });
 });
 
 describe('private prompts', () => {
+  it("are not asked in a Storyteller's game", () => {
+    const s = scene({ ann: 'imp', bo: 'mezepheles', cy: 'empath', di: 't1', ed: 't2' }).start().dawn();
+    expect(s.g.rejected(pid('bo'), { type: 'answer_day_prompt', key: 'x', values: [pid('cy')] })).toBe(
+      'You cannot do that now.',
+    );
+  });
+
   it('asks the Mezepheles who said the word, and nobody else', () => {
     const s = auto(
       { ...base, bo: 'mezepheles' },
@@ -273,6 +418,11 @@ describe('private prompts', () => {
     const [spec] = prompts('bo');
     expect(spec?.recorded).toBeNull();
     const key = spec?.key as string;
+    expect(spec).toMatchObject({ title: 'Mezepheles', allowDecline: true, prompt: expect.stringMatching(/^Who was/) });
+    expect(s.g.rejected(pid('bo'), { type: 'answer_day_prompt', key, values: ['zz'] })).toMatch(/\w/);
+    expect(s.g.rejected(pid('bo'), { type: 'answer_day_prompt', key: 'nope', values: [pid('cy')] })).toBe(
+      'You cannot do that now.',
+    );
     s.g.as(pid('bo'), { type: 'answer_day_prompt', key, values: [pid('cy')] });
     expect(prompts('bo')[0]?.recorded).toEqual([pid('cy')]);
     expect(s.g.rejected(pid('cy'), { type: 'answer_day_prompt', key, values: [pid('cy')] })).toBe(

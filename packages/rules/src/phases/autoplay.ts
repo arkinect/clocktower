@@ -94,8 +94,8 @@ function dayLines(s: GameState, run: Run): string[] {
 
 type End = GameState['gameEnd'][number];
 
-/** Good wins a tie. */
-function decide(a: Autoplay, ends: readonly End[]) {
+/** Good wins a tie. Exported for its test. */
+export function decide(a: Autoplay, ends: readonly End[]) {
   if (!ends.length) return;
   a.over = { winner: ends.some((g) => g.winner === 'good') ? 'good' : (ends[0]?.winner ?? null) };
 }

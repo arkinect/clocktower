@@ -27,15 +27,19 @@ export const mastermind = defineRole<State>({
           ctx.setState({ extraDay: ctx.n + 1 });
         return;
       }
-      if (ctx.state.extraDay === ctx.n && e.playerId) {
-        const loser = ctx.alignmentOf(e.playerId as PlayerId);
-        ctx.suggestGameEnd(
-          'mastermind',
-          loser === 'good' ? 'evil' : 'good',
-          `${ctx.name(e.playerId)} was executed on the extra day.`,
-          { afterDemon: true },
-        );
+      if (ctx.state.extraDay !== ctx.n) return;
+      // Nobody executed on the extra day: the game ends as it would have, and good wins.
+      if (!e.playerId) {
+        ctx.suggestGameEnd('mastermind', 'good', 'Nobody was executed on the extra day.', { afterDemon: true });
+        return;
       }
+      const loser = ctx.alignmentOf(e.playerId as PlayerId);
+      ctx.suggestGameEnd(
+        'mastermind',
+        loser === 'good' ? 'evil' : 'good',
+        `${ctx.name(e.playerId)} was executed on the extra day.`,
+        { afterDemon: true },
+      );
     },
     checkGameEnd(ctx) {
       if (ctx.state.extraDay !== null && ctx.moment.n <= ctx.state.extraDay) ctx.suppressGameEnd('no_demon');

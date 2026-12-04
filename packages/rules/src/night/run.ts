@@ -130,6 +130,8 @@ export class Run {
   private demonFell = false;
   /** Autoplay: the impaired who were told the truth, by result key. */
   private readonly toldTruly = new Set<string>();
+  /** The true answers of a result whose truth is only a note, as they would be sent. */
+  private readonly trueLines = new Map<string, string[][]>();
   readonly deathCause: Record<string, string> = {};
   readonly acted = new Set<string>();
   /** Given a new role tonight: they act from the next night, except for start information. */
@@ -319,6 +321,7 @@ export class Run {
     // What the impaired were told truly is the truth, for a result whose own truth is only a note.
     const truth = lines(drawn && this.toldTruly.has(key) ? drawn : input.truth);
     const suggested = lines(given);
+    if (input.truth.kind === 'note' && input.truths) this.trueLines.set(key, input.truths.map(lines));
     const override = this.night?.overrides.get(key);
     this.results.push({
       key,
@@ -858,14 +861,17 @@ export class Run {
       const declined = this.choiceOf(a)?.decline;
       const fails = pid && imp.impaired && !declined && !def.flags.wakesOnNightDeath;
       const detail = `${def.name} ability impaired`;
-      const auto = this.reader.autoplay;
-      const causes = fails && auto ? externalImpairment(this.world, this.moment, pid) : [];
-      if (fails && !auto) this.malfunctionIfExternal(pid, detail);
+      const causes = fails ? externalImpairment(this.world, this.moment, pid) : [];
       const ctx = this.ctx(a);
       if (!this.jinx(ctx, 'replaceResolve')) def.ability.resolve?.(ctx);
-      // True information is not a malfunction, and in autoplay the impaired are sometimes told the truth.
+      // True information is not a malfunction: autoplay tells the impaired the truth sometimes, and the Storyteller may.
       const key = again ? `${a.id}:again` : (a.id as string);
-      if (pid && causes.length && !this.toldTruly.has(key)) this.addMalfunction(pid, causes.join(','), detail);
+      const rows = this.results.filter((r) => r.key === key);
+      const sent = (r: ResultRow, l: string[]) => r.final.join('\n') === l.join('\n');
+      const told =
+        rows.length > 0 &&
+        rows.every((r) => !r.confirmation && (sent(r, r.truth) || !!this.trueLines.get(key)?.some((l) => sent(r, l))));
+      if (pid && causes.length && !this.toldTruly.has(key) && !told) this.addMalfunction(pid, causes.join(','), detail);
       this.watchDemon();
       if (a.startInfoPending && def.flags.startInfo) a.startInfoPending = false;
     } finally {

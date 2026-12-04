@@ -54,6 +54,11 @@ export interface InformInput<A extends Answer = Answer> {
   /** Autoplay: the true answer an impaired holder may be told, when `truth` is only a note. */
   real?: A | null;
   /**
+   * Every true answer, when `truth` is only a note: an impaired holder sent one of them has had nothing go wrong, for
+   * the Mathematician.
+   */
+  truths?: A[];
+  /**
    * Autoplay: every false answer the ability could give, for one whose `alternatives` are not just that. Default: the
    * alternatives but the true one.
    */

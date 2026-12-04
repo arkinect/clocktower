@@ -224,6 +224,48 @@ describe('errors behind a socket', () => {
     expect(await alive(h)).toBe(true);
   });
 
+  it('an error while checking an upgrade refuses that socket only, and is logged', async () => {
+    const h = await up();
+    const ann = await connect(h, 'Ann');
+    vi.spyOn(h.app.games, 'get').mockImplementation(() => {
+      throw new Error('lookup broke');
+    });
+    await expect(open(h, { origin: h.base, cookie: ann.cookie })).rejects.toThrow();
+    expect(h.logs.join('')).toContain('lookup broke');
+    vi.restoreAllMocks();
+    expect(await alive(h)).toBe(true);
+    expect(ann.ws.readyState).toBe(ann.ws.OPEN);
+    await dial(h, ann.cookie, ann.id);
+  });
+
+  it('an error while taking in a socket closes it, gives its slot back, and is logged', async () => {
+    const h = await up(testConfig({}, { socketsPerSession: 1 }));
+    const ann = await connect(h, 'Ann');
+    ann.close();
+    await vi.waitFor(() => expect(h.app.hub.socketCount()).toBe(0));
+    vi.spyOn(live(h), 'add').mockImplementationOnce(() => {
+      throw new Error('add broke');
+    });
+    const ws = await open(h, { origin: h.base, cookie: ann.cookie });
+    await new Promise((resolve) => ws.once('close', resolve));
+    expect(h.logs.join('')).toContain('add broke');
+    await vi.waitFor(() => expect(h.app.hub.socketCount()).toBe(0));
+    await dial(h, ann.cookie, ann.id);
+  });
+
+  it('an error while letting a socket go is logged, and the slot is still given back', async () => {
+    const h = await up(testConfig({}, { socketsPerSession: 1 }));
+    const ann = await connect(h, 'Ann');
+    vi.spyOn(live(h), 'remove').mockImplementationOnce(() => {
+      throw new Error('remove broke');
+    });
+    ann.close();
+    await vi.waitFor(() => expect(h.logs.join('')).toContain('remove broke'));
+    expect(h.app.hub.socketCount()).toBe(0);
+    expect(await alive(h)).toBe(true);
+    await dial(h, ann.cookie, ann.id);
+  });
+
   it('an upgrade for an address that cannot be read is refused', async () => {
     const h = await up();
     const reply = await new Promise<string>((resolve, reject) => {

@@ -104,10 +104,11 @@ export function playAgain(ctx: Pick<CmdCtx<'ended'>, 's' | 'r'>) {
   if (s.stewardId && s.autoplay) next.autoplay = { ...newAutoplay(), dropped: [...s.autoplay.dropped] };
   next.script = [...s.script];
   next.seatingPublished = s.seatingPublished;
-  next.publishedSeating = s.publishedSeating.filter((id) => s.seats.some((x) => x.playerId === id && !x.left));
   next.seats = s.seats.filter(
     (x) => x.left === null && x.playerId !== s.storytellerId && ctx.r.typeOf(x.playerId) !== 'traveller',
   );
+  // As the phones showed it, less whoever has no seat now: a Traveller, still seated or gone.
+  next.publishedSeating = s.publishedSeating.filter((id) => next.seats.some((x) => x.playerId === id));
   for (const [id, p] of [...s.players.entries()]) {
     next.players.set(id, {
       ...p,
@@ -139,7 +140,6 @@ export const dayCommands = [
     phases: ALL_PHASES,
     handle(ctx) {
       ctx.s.players.get(ctx.actor as PlayerId)!.hasSeenRole = true;
-      ctx.keepResolution();
     },
   }),
   defineCommand({
@@ -152,7 +152,6 @@ export const dayCommands = [
       const me = ctx.s.players.get(ctx.actor as PlayerId)!;
       need(ctx.r.isSeated(me.id) && !me.life.alive, 'Only dead players have a ghost vote.');
       me.life.ghostVoteUsed = true;
-      ctx.keepResolution();
     },
   }),
   defineCommand({
@@ -164,7 +163,6 @@ export const dayCommands = [
       need(p && ctx.r.isSeated(cmd.playerId), 'Not a seated player.');
       need(!p.life.alive, 'Only dead players have a ghost vote to use.');
       p.life.ghostVoteUsed = cmd.used;
-      ctx.keepResolution();
     },
   }),
   defineCommand({

@@ -58,7 +58,7 @@ function query(s: GameState, playerCount: number, roles: readonly RoleId[], chos
   };
 }
 
-/** The chart plus each role's count rules. Late rules see the result of the others. */
+/** The chart plus each role's count rules, in their stages (`late`). With `late` false, the last stage is left out. */
 export function modifiedCounts(
   s: GameState,
   playerCount: number,
@@ -85,7 +85,8 @@ export function modifiedCounts(
   };
   const rules = all.flatMap((r) => findRole(r)?.setupRules ?? []);
   for (const rule of rules) if (!rule.late) rule.counts?.(c, q);
-  if (late) for (const rule of rules) if (rule.late) rule.counts?.(c, q);
+  for (const rule of rules) if (rule.late === true) rule.counts?.(c, q);
+  if (late) for (const rule of rules) if (rule.late === 'last') rule.counts?.(c, q);
   return c;
 }
 

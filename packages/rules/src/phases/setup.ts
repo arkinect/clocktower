@@ -71,6 +71,8 @@ export function applySettings(ctx: Ctx, changes: { [K in keyof Settings]?: Setti
 /** Night 0: everyone sees their role, and what they start knowing. */
 export function beginFirstNight(ctx: Ctx) {
   ctx.s.phase = newNightPhase(0, ctx.seed, 'briefing', null);
+  // A game forced back to setup starts over: its old Day 1 must not be taken for the new one.
+  ctx.s.events = [];
   // Published as it now stands, whatever the phones were shown during setup.
   publishSeating(ctx);
   for (const p of [...ctx.s.players.values()]) p.hasSeenRole = false;
@@ -158,12 +160,13 @@ export const setupCommands = [
     handle(ctx, cmd) {
       const entries = Object.entries(cmd.assignments) as [PlayerId, RoleId][];
       const roles = entries.map(([, r]) => r);
-      const single = roles.filter((r) => !ctx.r.mayDuplicate(r));
-      need(new Set(single).size === single.length, 'Duplicate characters.');
+      // Checked first: whether a character may be held twice is asked only of one on the script.
       need(
         entries.every(([p, r]) => ctx.r.isSeated(p) && ctx.r.onScript(r)),
         'Invalid assignment.',
       );
+      const single = roles.filter((r) => !ctx.r.mayDuplicate(r));
+      need(new Set(single).size === single.length, 'Duplicate characters.');
       const touched = new Set(entries.map(([p]) => p));
       for (const id of ctx.r.seated) {
         const c = ctx.r.character(id);

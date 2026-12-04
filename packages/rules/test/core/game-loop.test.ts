@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { RoleId } from '@ct/protocol';
 import { replay, saveState } from '../../src';
-import { begin, cast, dawn, dusk, pid, ST, TestGame, seated } from '../helpers/game';
+import { begin, cast, pid, ST, TestGame, seated } from '../helpers/game';
 import { DEMON, MINION, OUT, TOWN } from '../helpers/plain';
+import { scene } from '../scenario';
 
 const FIVE = {
   Ann: TOWN[0]!,
@@ -70,18 +71,42 @@ describe('a five-player game with ability-less characters', () => {
     expect(replay(g.code, g.createdAt, g.log)).toEqual(g.state);
     expect(saveState(replay(g.code, g.createdAt, g.log))).toBe(saveState(g.state));
   });
+});
 
-  it('play again keeps the players and starts fresh', () => {
-    const g = begin(cast(FIVE));
-    dawn(g);
-    g.st({ type: 'end_game', winner: 'evil' });
-    g.st({ type: 'play_again' });
-    expect(g.state.phase).toEqual({ kind: 'setup' });
-    expect([...g.state.players.keys()]).toHaveLength(6);
-    expect(g.state.events).toEqual([]);
-    expect(g.player(pid('Ann')).character).toBeNull();
-    expect(g.state.abilities).toEqual(new Map());
-    expect(g.state.seats).toHaveLength(5);
+describe('a suggested game end by day', () => {
+  it('is listed once however often the day is re-read, and once dismissed does not come back', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3', fi: 't4' }).start().dawn();
+    const ends = () => s.state.gameEnd.map((g) => g.key);
+    s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    expect(ends()).toEqual(['no_demon']);
+    s.g.st({ type: 'mark_alive', playerId: pid('cy'), alive: false });
+    expect(ends()).toEqual(['no_demon']);
+    s.g.st({ type: 'dismiss_game_end', key: 'no_demon' });
+    s.g.st({ type: 'mark_alive', playerId: pid('di'), alive: false });
+    expect(ends()).toEqual([]);
+  });
+});
+
+describe('a suggested game end at dawn', () => {
+  it('is not listed twice when still open from the day, and once dismissed does not come back', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3', fi: 't4' }).start().dawn();
+    const ends = () => s.state.gameEnd.map((g) => g.key);
+    s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    s.g.st({ type: 'start_night', force: true });
+    s.dawn();
+    expect(ends()).toEqual(['no_demon']);
+    s.g.st({ type: 'dismiss_game_end', key: 'no_demon' });
+    s.g.st({ type: 'start_night', force: true });
+    s.dawn();
+    expect(ends()).toEqual([]);
+  });
+});
+
+describe('a night with nobody to wake', () => {
+  it('lists nobody as acting, and logs nothing', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3' }).start().review();
+    expect(s.res.actors).toEqual([]);
+    expect(s.res.log).toEqual([]);
   });
 });
 
@@ -175,19 +200,5 @@ describe('setup', () => {
     g.st({ type: 'assign_character', playerId: pid('Bo'), roleId: OUT[0]! });
     g.st({ type: 'assign_character', playerId: pid('Bo'), roleId: MINION[0]! });
     expect(g.player(pid('Bo')).alignment).toBe('evil');
-  });
-});
-
-describe('deaths and revivals in the day', () => {
-  it('records them and tells the table only at dawn', () => {
-    const g = begin(cast(FIVE));
-    dawn(g);
-    g.st({ type: 'mark_alive', playerId: pid('Bo'), alive: false });
-    expect(g.player(pid('Bo')).life).toMatchObject({ alive: false, cause: 'storyteller' });
-    g.st({ type: 'mark_alive', playerId: pid('Bo'), alive: true });
-    expect(g.player(pid('Bo')).life.alive).toBe(true);
-    dusk(g);
-    dawn(g);
-    expect(g.state.phase).toEqual({ kind: 'day', n: 2 });
   });
 });

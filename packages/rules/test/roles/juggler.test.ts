@@ -23,15 +23,30 @@ describe('Juggler', () => {
   it('the Day tab asks only whether they guessed publicly, off until changed', () => {
     const s = scene(cast).start().dawn();
     const row = () => s.dayActions().find((d) => d.roleId === 'juggler');
-    expect(row()).toMatchObject({ control: 'toggle', recorded: null, default: ['no'], neededTonight: false });
-    s.act('juggler', 'juggled', ['yes']);
+    expect(row()).toMatchObject({
+      control: 'toggle',
+      preview: false,
+      recorded: null,
+      default: ['no'],
+      neededTonight: false,
+    });
+    expect(s.act('juggler', 'juggled', ['yes'])).toMatchObject({
+      summary: 'Recorded: they guessed publicly. Tonight they enter their guesses.',
+      effective: true,
+    });
     expect(row()?.recorded).toEqual(['yes']);
-    s.act('juggler', 'juggled', ['no']);
+    expect(s.act('juggler', 'juggled', ['no'])).toMatchObject({
+      summary: 'Recorded: they did not guess publicly.',
+      effective: true,
+    });
     expect(row()?.recorded).toEqual(['no']);
+    s.dusk().dawn();
+    expect(row()).toBeUndefined();
   });
 
   it('enters their own guesses that night, and learns how many were right', () => {
     const s = night1('yes');
+    expect(s.g.grimoire().board?.find((r) => r.playerId === pid('ann'))?.expected).toBe(true);
     const spec = s.specs('ann')[0];
     expect(spec).toMatchObject({ roleId: 'juggler', maxRows: 5, distinct: true });
     expect(spec?.fields.map((f) => f.kind)).toEqual(['player', 'role']);
@@ -65,6 +80,19 @@ describe('Juggler', () => {
       expect(s.truth('ann')).toEqual(['You guessed 2 correctly.']);
     });
 
+    it('a player who has not changed counts as they register: a Recluse may be guessed right as the Imp', () => {
+      const s = scene({ ...imps, di: 'recluse' })
+        .start()
+        .dawn();
+      s.act('juggler', 'juggled', ['yes']);
+      s.dusk()
+        .submit({ ann: ['di', 'imp'] })
+        .review();
+      expect(s.truth('ann')).toEqual(['You guessed 0 correctly.']);
+      s.decide('registration', 'imp');
+      expect(s.truth('ann')).toEqual(['You guessed 1 correctly.']);
+    });
+
     it('guessing the Minion as the Imp was wrong', () => {
       const s = day1()
         .dusk()
@@ -72,11 +100,6 @@ describe('Juggler', () => {
         .review();
       expect(s.truth('ann')).toEqual(['You guessed 0 correctly.']);
     });
-  });
-
-  it('is waited for when they guessed publicly', () => {
-    const s = night1('yes');
-    expect(s.g.grimoire().board?.find((r) => r.playerId === pid('ann'))?.expected).toBe(true);
   });
 
   it('did not guess publicly: no picker, not woken, nothing learned', () => {
@@ -95,6 +118,28 @@ describe('Juggler', () => {
     expect(submitFor(s, ['empath', 'bo'])).toMatch(/not a legal choice/);
     s.submit({ ann: ['bo', 'empath'] });
     expect(s.truth('ann')).toEqual(['You guessed 0 correctly.']);
+  });
+
+  it('a Philosopher who becomes the Juggler later is asked on their own 1st day with it, and wakes that night', () => {
+    const s = scene({ ann: 'philosopher', bo: 'juggler', cy: 'imp', di: 't1', ed: 't2' })
+      .start()
+      .submit({ ann: [] })
+      .nextNight()
+      .submit({ ann: ['juggler'] })
+      .dawn();
+    // Day 2: the Philosopher's 1st day as the Juggler; the Juggler's own was day 1.
+    const rows = () => s.dayActions().filter((d) => d.roleId === 'juggler');
+    expect(rows().map((d) => d.title)).toEqual(['Juggler (ann)']);
+    s.act('juggler', 'juggled', ['yes'], { holder: 'ann' });
+    s.dusk();
+    expect(s.specs('bo')).toEqual([]);
+    expect(s.specs('ann')[0]).toMatchObject({ roleId: 'juggler' });
+    s.submit({ ann: ['bo', 'juggler', 'cy', 'imp', 'di', 't2'] }).review();
+    expect(s.truth('ann')).toEqual(['You guessed 2 correctly.']);
+    s.dawn();
+    expect(rows()).toEqual([]);
+    s.dusk();
+    expect(s.specs('ann')).toEqual([]);
   });
 
   it('only that night', () => {

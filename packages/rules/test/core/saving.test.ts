@@ -45,6 +45,13 @@ describe('saving', () => {
     expect(saveState(back!)).toBe(saved);
   });
 
+  it('says why a snapshot cannot be read back', () => {
+    expect(loadState('{"players":')).toEqual({ state: null, reason: 'unreadable snapshot' });
+    expect(loadState('{}')).toEqual({ state: null, reason: 'snapshot failed the schema' });
+    const wrong = { ...(JSON.parse(saveState(state)) as object), seq: 'one' };
+    expect(loadState(JSON.stringify(wrong))).toEqual({ state: null, reason: 'snapshot failed the schema' });
+  });
+
   it('freezes what is inside a table, so nothing changes a state that is already kept', () => {
     expect(() => state.players.set(pid('zed'), state.players.get(pid('ann'))!)).toThrow();
     expect(Object.isFrozen(state.players.get(pid('ann')))).toBe(true);
