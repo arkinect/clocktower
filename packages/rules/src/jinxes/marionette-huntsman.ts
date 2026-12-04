@@ -1,4 +1,5 @@
 import { roleId } from '@ct/protocol';
+import { requirements } from '../abilities/registry';
 import { defineJinx } from './define';
 import { believes, DJINN } from './lib';
 
@@ -13,9 +14,11 @@ export const marionetteHuntsman = defineJinx({
   handling: 'engine',
   source: DJINN,
   hooks: {
-    // Only when the Damsel is on the script. Never the White Hart in her place: only a real Huntsman brings that one.
+    // The official jinx, but for a script where the White Hart stands in for an absent Damsel: only a real Huntsman
+    // brings a White Hart, so nothing is added.
     checklist: (r) =>
-      believes(r, MARIONETTE, HUNTSMAN) && r.onScript(DAMSEL)
+      believes(r, MARIONETTE, HUNTSMAN) &&
+      (r.onScript(DAMSEL) || requirements(r.w.script, HUNTSMAN).every((alts) => alts.length === 1))
         ? [
             {
               id: 'jinx:marionette:huntsman',

@@ -232,8 +232,9 @@ or the Damsel in play (a suggested setup adds the White Hart, in an Outsider's s
 changes whichever of the two it finds. The White Hart and the Damsel are never in play together.
 
 A real White Hart needs a real Huntsman, so the good team always has a way to make it safe (a Damsel can die to be
-safe; a White Hart can't). A player who only thinks they are the Huntsman never brings a White Hart. A Marionette who
-thinks they are the Huntsman brings the Damsel when she is on the script (the official jinx), and nothing when only the
-White Hart is. A Marionette who thinks they are the White Hart needs no Huntsman. Guesses are recorded as the Damsel's
+safe; a White Hart can't). A player who only thinks they are the Huntsman never brings a White Hart. The Damsel works as
+it officially does: a Marionette who thinks they are the Huntsman brings her (the official jinx), unless the script has
+the White Hart and not the Damsel, when nothing is added. A Drunk who thinks they are the Huntsman brings nothing, as
+before: the wiki doesn't say they bring the Damsel. A Marionette who thinks they are the White Hart needs no Huntsman. Guesses are recorded as the Damsel's
 are: only a right one, which wins whether the White Hart is alive or dead, unless it is drunk or poisoned. Tests:
 `roles/white-hart.test.ts`.
