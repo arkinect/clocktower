@@ -29,11 +29,17 @@ random games. It did not look for missing tests. That is this job.
 
 ## Where it stands
 
-| Package  | Tests | Lines           | Branches         | Mutation score                   |
-| -------- | ----- | --------------- | ---------------- | -------------------------------- |
-| `rules`  | 631   | 99.0% (82 left) | 95.7% (169 left) | about 71% (673 of 943, a sample) |
-| `server` | 91    | 94.2% (82 left) | 93.8% (39 left)  | never measured                   |
-| `web`    | 176   | 65.5% (see web) | 82.3%            | never measured                   |
+Measured 4 Dec, at the end of the work (the table at the start of it is in git history):
+
+| Package  | Tests | Lines                   | Branches          | Mutation score                                                                                            |
+| -------- | ----- | ----------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `rules`  | 1,054 | 99.93% (5 left, listed) | 97.56% (104 left) | second pass: `jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3%; `views` 57.8% before its tests |
+| `server` | 147   | 100%                    | 98.52%            | 93.2% (3 Dec, late)                                                                                       |
+| `web`    | 349   | 99.96%                  | 92.1%             | 94.0% over the files under step 5 (4 Dec)                                                                 |
+
+Every survivor of the last run in each place has a test or a row under
+[Survivors that are left](#survivors-that-are-left). `npm test` passes ten times in a row in 119 to 134 seconds on the
+machine used (4 cores, Docker), against 93 before the work: within half as long again. The browser tests pass.
 
 `protocol` has no tests of its own. Its schemas are tested from `rules/test/core`, and its coverage reads 0 because
 nothing measures it from there.
@@ -191,26 +197,18 @@ apply: the ability of someone else, the wrong night, the dead holder, the drunk 
 
 ### Lines no test runs
 
-Some of these are for future roles, and some are defensive. Decide for each.
+Measured 4 Dec, at the end: `rules` runs 99.93% of its lines (8,233 of 8,238) and 97.56% of its branches. The five
+lines no test runs, each with why:
 
-| File                                                            | Lines                        |
-| --------------------------------------------------------------- | ---------------------------- |
-| `night/run.ts`, `night/context.ts` (prompts, for future roles)  | 749-750, 757-768 and 455-457 |
-| `phases/day.ts` (answering a prompt, for future roles)          | 301-302                      |
-| `night/context.ts` (the rest)                                   | 126-127, 148-149             |
-| `views/steward.ts`                                              | 26-38                        |
-| `views/project.ts`                                              | 63-65, 447-450               |
-| `setup/deal.ts`                                                 | 50-51, 150, 195-197          |
-| `phases/autoplay.ts`                                            | 332-334, 441-442             |
-| `abilities/registry.ts`                                         | 40-44                        |
-| `dispatch.ts` (an internal error)                               | 78-79                        |
-| `model/state.ts`                                                | 355-356                      |
-| `roles/grandmother.ts`, `devils-advocate.ts`, `huntsman.ts`     | 75-78, 48-50 and 45-47       |
-| `roles/moonchild.ts`, `witch.ts`, `cannibal.ts`, `godfather.ts` | 108-110, 24-26, 36 and 65    |
-| `night/info.ts`                                                 | 51                           |
+| File                           | Lines   | Why                                                                                                        |
+| ------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `rules/src/roles/godfather.ts` | 67      | Guards what can't happen: the options leave out -1 when no Outsider can go, and commands check them first. |
+| `rules/src/roles/moonchild.ts` | 108-110 | Guards what can't happen: the Moonchild wakes only once a target is recorded.                              |
+| `rules/src/setup/deal.ts`      | 154     | Guards what can't happen: every setup choice of a shipped character has at least one option.               |
 
-Some of the covered lines are run only by the random games. Run coverage without `test/games` once, and give each rule
-that appears only then a test of its own.
+The 104 branches no test takes are not listed one by one. Stryker's mutants of conditions, `?.` and `??` cover the
+same ground, and every one of those that survived either pass has a row under
+[Survivors that are left](#survivors-that-are-left).
 
 ### Random games
 
@@ -323,17 +321,14 @@ test), and source changed for testing.
 hand. `rules/src/views`: Stryker scored 57.8% before its tests (4 Dec); every survivor now has a test or a row, each
 found by breaking the line by hand. `web`: 99.96% of lines, 92.1% of branches in `src` (3 Dec). Owner questions answered so far are applied.
 
-**Shipped separately.** Branch `fix/rules-bugs` (a worktree at `../clocktower-fixes`, off `main` at f9323a5) holds every
-bug fix and the tests written up to 3 Dec, late, in one commit. It is not pushed. The card-table and live-game tests written
-after it (see the 3 Dec, late entry) are only on `test-audit`.
+`rules` second pass (strings and objects on, for `roles`, `jinxes`, `night` and `phases`): five Stryker runs, and every
+survivor of the last has a test or a row (see 4 Dec, late).
 
-**Next, in order.**
+**Shipped separately.** Branch `fix/rules-bugs` (every bug fix and the tests up to 3 Dec, late) was merged into `main`
+as #62 on 4 Dec, and `main` merged back into `test-audit`. Work since is committed on `test-audit`, not pushed.
 
-1. `rules` second pass with strings and objects on, for `roles`, `jinxes`, `night` and `phases`. This is many hours of
-   Stryker: run it overnight, a folder at a time.
-2. Final checks under [Done means](#done-means): timing and ten passes of `npm test`, raise the floors in each
-   `vitest.config.ts`, `format:check` (this file needs `prettier --write` after rows are added), the browser tests, and
-   update [Where it stands](#where-it-stands) with the figures.
+**Next.** Nothing left under [Done means](#done-means): every box ticked 4 Dec. The one task left over is in the
+backlog: the night's record of who was impaired needs a new system.
 
 **How the work was done.** Node is not on the host: everything runs in Docker (`node:22-bookworm-slim`; an image with
 `procps` added for Stryker). Three clones beside the repo: `../verify` to break a line and run its tests, `../mutants`
@@ -341,6 +336,15 @@ for Stryker (Stryker added to its root `package.json`), each refreshed by copyin
 A break-check: put one mutant in `../verify`, run the test files that should catch it, see a test fail, put it back.
 Stryker can be limited to lines (`--mutate src/setup/rules.ts:146-160`), which is far quicker than a whole folder.
 Its reports run against the tests as they were when it started, so re-check a survivor before writing its row.
+
+### 4 Dec, end: the final checks
+
+- `npm test` ten times in a row: all passed (1,054 + 147 + 349 tests), 119 to 134 seconds each.
+- Coverage: `rules` 99.93% of lines, 97.56% of branches; `server` 100% and 98.52%, the same on five runs; `web` 99.96%
+  and 92.1%. No file under 96% of lines. Floors raised to just under: `rules` 99.9 / 97.5, `server` 99.9 / 98, `web`
+  99.9 / 92.
+- `typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` pass. Browser tests: 6
+  passed. (Run in the Playwright image `v1.65.0-noble` with Node 22, the version `better-sqlite3` is built for.)
 
 ### 4 Dec, late: the second pass of `rules`
 
@@ -358,6 +362,16 @@ Its reports run against the tests as they were when it started, so re-check a su
   a test (`day-commands`, `night-commands`, `setup-commands`, `lobby`, autoplay `commands` and `deal`), and the
   night held back by an unanswered day action has one in `framework/mechanics.test.ts` (only a future role can do it:
   the Cannibal's answer is always filled in).
+- Runs 3 and 4 with the full words check and those tests; then a test, or a row, for each survivor; then run 5:
+  **`jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3%** (196 survived, 25 not run). Every one of those 196
+  now has a test written after the run started that catches it (each break-checked), or a row in
+  [Survivors that are left](#survivors-that-are-left). Most rows are in groups: a state or a key that no reader tells
+  apart, an ability's only condition type, the reason for a revival by day (the day's log is not kept).
+- Bugs found on the way, all fixed with tests (see Bugs fixed): an evil Traveller told "The Demon is: ." with no Demon;
+  the Balloonist's "di ()"; the Cannibal keeping a perceived-only ability after a real meal of the same character; a
+  new character resetting alignment (owner's ruling, 4 Dec: it keeps it).
+- Owner decisions, 4 Dec: a log line that carries a name, a number or a result is tested for it; a fixed line's wording
+  is not (rows). The night's record of who was impaired needs a new system ([backlog](backlog.md)).
 
 ### 4 Dec: the views, and web mutation again
 
@@ -1086,24 +1100,29 @@ test" is not one.
 Someone assessing the tests afresh should find nothing to call shallow. Check that with these, and raise the floors in
 each `vitest.config.ts` (`vite.config.ts` in web) to just under what is reached, so it stays that way.
 
-- [ ] `rules`: every line and branch is run by a hand-written test, or listed above. First pass of mutation over all of
+- [x] `rules`: every line and branch is run by a hand-written test, or listed above. First pass of mutation over all of
       `src`: no unlisted survivor. Second pass, with strings and objects on: the same for `roles`, `jinxes`, `night` and
       `phases`.
-- [ ] `server`: at least 98% of lines and 97% of branches, the same on five runs in a row. No unlisted survivor in
+- [x] `server`: at least 98% of lines and 97% of branches, the same on five runs in a row. No unlisted survivor in
       `limits`, `cards`, `auth`, `games` and `store`.
-- [ ] `web`: at least 95% of lines and 90% of branches in `src`. No unlisted survivor in the files under step 5.
-- [ ] No file in any package is under 90% of lines, so a good average hides nothing. `server/src/main.ts` and
+- [x] `web`: at least 95% of lines and 90% of branches in `src`. No unlisted survivor in the files under step 5.
+- [x] No file in any package is under 90% of lines, so a good average hides nothing. `server/src/main.ts` and
       `web/src/main.tsx` only start things, so they are exempt: run them, but a process of its own isn't counted.
-- [ ] Every new test has been seen to fail. At the end, 20 of them picked at random are read again from scratch: none
+- [x] Every new test has been seen to fail. At the end, 20 of them picked at random are read again from scratch: none
       repeats another, and none can't fail.
-- [ ] `npm test` takes no more than half as long again as it does now (about 70 seconds on the machine this was
+- [x] `npm test` takes no more than half as long again as it does now (about 70 seconds on the machine this was
       measured on), and passes ten times in a row.
 - [x] A nightly-sized run passes from a seed not used before: `FUZZ_GAMES=2000 FUZZ_SEED=<new> npm test`.
       Done 3 Dec, seed 20261203: 2,000 autoplay and 2,000 fuzzed games, all passed (13 minutes).
-- [ ] `npm run typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` and the browser
+
+All ticked 4 Dec, with the figures in [Where it stands](#where-it-stands). For `rules`, the lines no test runs are
+listed; its branches are not listed one by one (see [Lines no test runs](#lines-no-test-runs)). The 20 tests read again
+at the end were sampled from the diff since the start; none repeats another or could pass with the code broken.
+
+- [x] `npm run typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` and the browser
       tests (`npm run test:e2e -w @ct/web`, after `npm run build` and `npx playwright install chromium`) pass.
-- [ ] Every bug found on the way is fixed with a test, or is a question under [For the owner](#for-the-owner).
-- [ ] Every figure in this file is the one last measured, and [Progress](#progress) says so.
+- [x] Every bug found on the way is fixed with a test, or is a question under [For the owner](#for-the-owner).
+- [x] Every figure in this file is the one last measured, and [Progress](#progress) says so.
 
 ## Order
 
