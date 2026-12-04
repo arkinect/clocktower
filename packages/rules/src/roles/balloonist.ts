@@ -55,7 +55,8 @@ export const balloonist = defineRole<State>({
       const others = ctx.seated.filter((x) => x !== ctx.holder);
       if (!others.length) return;
       const last = ctx.state.last ?? null;
-      const labelled = (ids: PlayerId[]) => ids.map((x) => ({ id: x, label: `${ctx.name(x)} (${typeOf(x)})` }));
+      const labelled = (ids: PlayerId[]) =>
+        ids.map((x) => ({ id: x, label: `${ctx.name(x)} (${typeOf(x) || 'no character'})` }));
       const differs = others.filter((x) => typeOf(x) !== last);
       if (ctx.impaired) {
         // Nothing true to decide: the false name is chosen with the result, like any other impaired answer.

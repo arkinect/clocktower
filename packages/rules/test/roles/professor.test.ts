@@ -19,6 +19,10 @@ describe('Professor', () => {
     expect(row(s, 'ann', 'professor')?.outcome).toContain('impaired: nothing happens, use spent');
     expect(s.res.revived).toEqual([]);
   });
+  it('may wait for another night', () => {
+    const s = scene(cast).start().dawn().execute('bo').dusk();
+    expect(s.specs('ann')[0]).toMatchObject({ allowDecline: true, declineLabel: 'Not tonight' });
+  });
   it('resurrects a dead Townsfolk', () => {
     const s = scene(cast).start().dawn();
     s.execute('bo')
@@ -56,6 +60,22 @@ describe('Professor', () => {
     s.execute('bo').dusk();
     expect(s.specs('ann')).toEqual([]);
   });
+  it('one the Shabaloth brings back earlier the same night is not dead: nothing happens, use spent', () => {
+    const s = scene({ ann: 'professor', bo: 't1', cy: 'shabaloth', di: 't2', ed: 't3', fi: 't4', gu: 'm1' })
+      .start()
+      .nextNight()
+      .submit({ cy: ['bo', 'di'] })
+      .dawn()
+      .dusk()
+      .submit({ ann: ['bo'], cy: ['ed', 'fi'] })
+      .review();
+    s.decide('shabaloth', 'bo');
+    const prof = s.res.actors.find((a) => a.roleId === 'professor');
+    expect(prof?.outcome).toContain('bo is not dead');
+    s.dawn();
+    expect(s.state.abilities.get(s.ability('professor'))?.used).toBe(true);
+  });
+
   it('picks only from those dead before tonight', () => {
     const s = scene(cast).start().dawn();
     s.execute('bo')

@@ -32,6 +32,8 @@ describe('names', () => {
     expect(join(g, pid('cy'), 'ANN')).toMatchObject({ ok: false, error: expect.stringMatching(/already taken/) });
     join(g, pid('zed'), 'Zed');
     expect(join(g, pid('zz'), 'zED').ok).toBe(false);
+    // The same player joining again under another name.
+    expect(join(g, pid('zed'), 'Zara')).toMatchObject({ ok: false, error: 'That player already exists.' });
     expect(g.rejected(ST, { type: 'rename_player', playerId: pid('bo'), name: 'Ann' })).toBe('That name is taken.');
     g.st({ type: 'rename_player', playerId: pid('ann'), name: 'ANN' });
     expect(g.player(pid('ann')).name).toBe('ANN');
@@ -83,5 +85,6 @@ describe('taking a player out', () => {
     );
     expect(s.state.players.has(pid('ann'))).toBe(true);
     expect(s.g.rejected(ST, { type: 'remove_player', playerId: ST })).toBe('The Storyteller cannot be removed.');
+    expect(s.g.rejected(ST, { type: 'remove_player', playerId: pid('zz') })).toBe('No such player.');
   });
 });

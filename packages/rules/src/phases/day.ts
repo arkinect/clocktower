@@ -5,6 +5,7 @@ import type { DayActionDraft, DayEventInfo, Instance } from '../abilities/define
 import { newAutoplay, type GameState } from '../model/state';
 import type { Run } from '../night/run';
 import { validateChoice } from '../night/wake';
+import { demonLine } from '../night/evil-info';
 import { ALL_PHASES, defineCommand, need, type CmdCtx } from './define';
 import { createGame } from '../model/create';
 
@@ -362,7 +363,7 @@ export const dayCommands = [
         const { demons, isAlive, name } = run.reader;
         const living = demons.filter(isAlive);
         const told = living.length ? living : demons;
-        run.deliver(cmd.playerId, 'notice', 'The Demon', [`The Demon is: ${told.map(name).join(', ')}.`]);
+        run.deliver(cmd.playerId, 'notice', 'The Demon', [demonLine(told.map(name))]);
       }
       if (!ctx.s.publishedSeating.includes(cmd.playerId)) ctx.s.publishedSeating.push(cmd.playerId);
     },

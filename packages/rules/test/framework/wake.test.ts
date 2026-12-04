@@ -50,6 +50,17 @@ describe('a choice is checked', () => {
 describe('an answer at random', () => {
   const rng = () => makeRng(7);
 
+  it('names the mode it answers in', () => {
+    const moded = spec({
+      modes: [
+        { id: 'one', label: 'One', maxRows: 1 },
+        { id: 'two', label: 'Two' },
+      ],
+    } as Partial<ActionSpec>);
+    const answer = answerAtRandom(moded, rng());
+    expect(['one', 'two']).toContain(answer.mode);
+  });
+
   it('declines when it may', () => {
     expect(answerAtRandom(spec({ allowDecline: true }), rng())).toEqual({ decline: true, values: [] });
   });

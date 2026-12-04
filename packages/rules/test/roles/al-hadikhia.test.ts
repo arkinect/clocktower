@@ -184,6 +184,10 @@ describe('Jinx (Scarlet Woman & Al-Hadikhia)', () => {
     s.dawn();
     expect(s.character('bo')).toBe('scarlet_woman');
     expect(s.alignment('bo')).toBe('evil');
+    expect(s.g.player(pid('bo')).history.at(-1)).toMatchObject({
+      to: 'scarlet_woman',
+      reason: 'a second Demon came back',
+    });
     expect(s.character('ann')).toBe('al_hadikhia');
     expect(titles(s, 'bo')).toContain(TITLE);
   });

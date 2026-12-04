@@ -19,6 +19,6 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['test/**/*.test.{ts,tsx}'],
     // main.tsx only starts the app: the browser tests run it.
-    coverage: { include: ['src/**'], exclude: ['src/main.tsx'], thresholds: { lines: 48 } },
+    coverage: { include: ['src/**'], exclude: ['src/main.tsx'], thresholds: { lines: 100, branches: 92 } },
   },
 });

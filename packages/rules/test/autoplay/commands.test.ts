@@ -153,6 +153,19 @@ describe('the steward and the Storyteller', () => {
     expect(g.rejected(g.steward, { type: 'hand_steward', playerId: pid('zz') })).toBe('Choose another player.');
     g.sw({ type: 'hand_steward', playerId: pid('N1') });
     expect(g.state.stewardId).toBe(pid('N1'));
+    // In the lobby nobody has a seat yet.
+    const lobby = new (table(7).constructor as new (code: string) => typeof g)('L');
+    for (const id of ['N0', 'N1'])
+      lobby.as(null, { type: 'join', id: pid(id), name: id, rolePreference: 'none', wantsStoryteller: id === 'N0' });
+    lobby.sw({ type: 'choose_autoplay' });
+    expect(lobby.state.phase.kind).toBe('lobby');
+    lobby.sw({ type: 'hand_steward', playerId: pid('N1') });
+    expect(lobby.state.stewardId).toBe(pid('N1'));
+    // In setup, one who has no seat.
+    const setup = table(7);
+    setup.sw({ type: 'steward_seating', order: setup.ids.filter((id) => id !== pid('N2')) });
+    setup.sw({ type: 'hand_steward', playerId: pid('N2') });
+    expect(setup.state.stewardId).toBe(pid('N2'));
     const s = auto(base).night();
     s.g.as(null, { type: 'join', id: pid('late'), name: 'late', rolePreference: 'none', wantsStoryteller: false });
     expect(s.g.rejected(s.g.steward, { type: 'hand_steward', playerId: pid('late') })).toBe(
@@ -160,6 +173,21 @@ describe('the steward and the Storyteller', () => {
     );
     s.g.sw({ type: 'hand_steward', playerId: pid('cy') });
     expect(s.g.state.stewardId).toBe(pid('cy'));
+  });
+
+  it('refused: announcing a game not yet over, and away for a player not seated', () => {
+    const s = auto(base).night();
+    expect(s.g.rejected(s.g.steward, { type: 'announce_end' })).toBe('The game is not over.');
+    expect(s.g.rejected(s.g.steward, { type: 'set_away', playerId: pid('zz'), away: true })).toBe(
+      'Not a seated player.',
+    );
+  });
+
+  it("refused in a Storyteller's game: taking it over, and the server's own steps", () => {
+    const s = scene({ ann: 'imp', bo: 't1', cy: 't2', di: 't3', ed: 'm1' }).start();
+    expect(s.g.rejected(pid('cy'), { type: 'accept_storyteller' })).toBe('You cannot do that now.');
+    expect(s.g.rejected(null, { type: 'auto_close' })).toBe('This is not an autoplay game.');
+    expect(s.g.rejected(null, { type: 'auto_answer' })).toBe('This is not an autoplay game.');
   });
 
   it('only the player offered the Storyteller may accept, and the offer can be withdrawn', () => {

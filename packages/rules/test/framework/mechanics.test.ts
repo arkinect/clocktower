@@ -244,6 +244,15 @@ const ALWAYS_ADD = fake({
   },
 });
 
+// Thinks they are a Townsfolk whose ability does nothing at all.
+const DREAMER = fake({
+  id: roleId('x-dreamer'),
+  name: 'Dreamer',
+  type: 'outsider',
+  abilityText: 'You think you are a Townsfolk, but your ability does nothing.',
+  believes: { allowed: (r) => r.type === 'townsfolk', label: 'a Townsfolk', perceivedOnly: true },
+});
+
 const BAG = fake({
   id: roleId('x-bag'),
   name: 'Bagged',
@@ -703,6 +712,28 @@ const CASTER = fake({
 });
 
 const scriptOf = (...ids: RoleId[]) => ({ extra: ids as string[] });
+// Two answers dusk reads, so the night waits for both: one with a heading of its own, one under the role's name.
+const WAITER = fake<{ answered: boolean }>({
+  id: roleId('x-waiter'),
+  name: 'Waiter',
+  type: 'townsfolk',
+  abilityText: 'Each day, the Storyteller says who you served.',
+  initialState: () => ({ answered: false }),
+  ability: {
+    dayActions: (ctx) =>
+      ctx.state.answered
+        ? []
+        : [
+            { action: 'served', title: 'Who was served?', prompt: 'Who?', blocksNight: true, fields: [] },
+            { action: 'tipped', prompt: 'Who tipped?', blocksNight: true, fields: [] },
+          ],
+    applyDayAction(ctx) {
+      ctx.setState({ answered: true });
+      return { summary: 'Served.', effective: true };
+    },
+  },
+});
+
 const five = { b: 't1', c: 'd1', d: 't2', e: 't3' };
 
 describe('mechanics', () => {
@@ -791,6 +822,10 @@ describe('mechanics', () => {
     expect(s.truth('a')).toEqual(['I only think so']);
     // The Review tab says why their answer need not be the truth.
     expect(s.row('a')).toMatchObject({ impaired: true, causes: ['perceived only'] });
+    // A character that thinks it is another whose ability does nothing.
+    const dream = scene({ a: DREAMER, ...five }, { believed: { a: 'empath' } });
+    const believed = [...dream.state.abilities.values()].find((x) => x.roleId === 'empath');
+    expect(believed?.perceivedOnly).toBe(true);
   });
 
   it('abilities with no player holder', () => {
@@ -922,6 +957,15 @@ describe('mechanics', () => {
       );
       expect(good.start().inbox('g').join(' '), policy).not.toContain('The Demon is');
     }
+    // A game started with no Demon: the Minion and the Traveller are told there is none.
+    const none = scene(
+      { b: 'm1', c: 't1', d: 't2', e: 't3', f: 't4', h: 't5', i: 'o1', g: TRAVELLER[0] as string },
+      { evilInfoPolicy: 'official' },
+    );
+    none.g.st({ type: 'set_alignment', playerId: pid('g'), alignment: 'evil' });
+    none.start();
+    expect(none.inbox('b')).toContain('There is no Demon in play.');
+    expect(none.inbox('g')).toContain('There is no Demon in play.');
   });
 
   it('evil information: Teensyville hides the evil team from each other at 6 or fewer', () => {
@@ -1092,6 +1136,21 @@ describe('mechanics', () => {
     expect(s.alive('c')).toBe(true);
     expect(s.state.prompts).toEqual([]);
     expect(s.g.rejected(ST, { type: 'resolve_prompt', id: first!.id, option: 'no' })).toBe('Already handled.');
+    // What the answer does by day counts at once: the Demon smitten, the game is over.
+    s.nominate('b', 'c');
+    s.g.st({ type: 'resolve_prompt', id: s.state.prompts[0]!.id, option: 'yes' });
+    expect(s.state.gameEnd.map((g) => g.key)).toContain('no_demon');
+  });
+
+  it('the night waits for every answer dusk reads, naming each, unless forced', () => {
+    const s = scene({ a: WAITER, ...five })
+      .start()
+      .dawn();
+    expect(s.g.rejected(ST, { type: 'start_night', force: false })).toBe(
+      'Answer this on the Day tab first, or force: Who was served?; Waiter.',
+    );
+    s.g.st({ type: 'start_night', force: true });
+    expect(s.state.phase.kind).toBe('night');
   });
 
   it('an ability knows whether its holder chose, declined or did nothing, and why it is not working', () => {

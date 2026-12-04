@@ -10,6 +10,12 @@ describe('Goon', () => {
       .submit({ bo: ['ann'], ed: ['ann'] })
       .dawn();
     expect(s.alignment('ann')).toBe('evil');
+    expect(s.g.player(pid('ann')).history.at(-1)).toMatchObject({
+      kind: 'alignment',
+      from: 'good',
+      to: 'evil',
+      reason: 'the Goon was chosen',
+    });
     expect(s.impaired('bo')).toBe(true);
     expect(s.impaired('ed')).toBe(false);
     // The drunk Poisoner's choice does nothing.
@@ -52,6 +58,24 @@ describe('Goon', () => {
     s.submit({ bo: ['ann'] }).dawn();
     expect(s.alignment('ann')).toBe('good');
     expect(s.inbox('ann')).not.toContain('You are now');
+  });
+
+  it("drunk from another player's ability: no effect, logged as a malfunction; a chooser made drunk is sober at dusk", () => {
+    // The Philosopher who takes the Goon's ability makes the Goon drunk, before the Butler chooses them.
+    const s = scene({ ann: 'philosopher', bo: 'goon', cy: 'imp', di: 'butler', ed: 'poisoner' })
+      .start()
+      .submit({ ann: ['goon'], di: ['bo'] })
+      .review();
+    expect(s.res.malfunctions).toContainEqual(
+      expect.objectContaining({ playerId: pid('bo'), detail: 'Goon had no effect' }),
+    );
+    const sober = scene(cast)
+      .start()
+      .submit({ bo: ['ann'] })
+      .dawn();
+    expect(sober.impaired('bo')).toBe(true);
+    sober.dusk();
+    expect(sober.impaired('bo')).toBe(false);
   });
 
   it("a Philosopher who gains the Goon's ability: the first to choose them is drunk, and they take that side", () => {

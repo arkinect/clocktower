@@ -1,7 +1,7 @@
 // One live game driven directly, with stand-in sockets: what is sent, when a step is stuck, failures, and eviction.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, PlayerId, ServerMessage, View } from '@ct/protocol';
-import { createGame } from '@ct/rules';
+import { createGame, nextChangeAt } from '@ct/rules';
 import { Games, IDLE_MS, LiveGame, newPlayerId, type Client } from '../src/games/manager';
 import { Store } from '../src/store/store';
 import { testConfig } from './helpers/client';
@@ -97,12 +97,18 @@ describe('a failure', () => {
 });
 
 describe('sockets', () => {
-  it('a player not in the game has no view', async () => {
-    expect(game().viewFor('nobody')).toBeNull();
+  it('a player not in the game has no view, and their socket is sent nothing and kept open', async () => {
+    const g = game();
+    expect(g.viewFor('nobody')).toBeNull();
+    const c = socket('nobody');
+    g.add(c);
+    g.broadcast();
+    expect([c.sent, c.closed]).toEqual([[], 0]);
   });
 
   it('a player keeps their card table until their last socket goes, and may sit once choices close', async () => {
-    const g = game();
+    const failed = vi.fn();
+    const g = game({ command: () => undefined, failed });
     const ids = await joined(g, 6);
     const [st, ...players] = ids as [string, ...string[]];
     await ok(g, st, { type: 'open_setup' });
@@ -125,14 +131,69 @@ describe('sockets', () => {
     expect(g.cards.peek(ann).table).not.toBeNull();
     g.remove(one);
     expect(g.cards.peek(ann).table).not.toBeNull();
+    // Another player's socket is not hers.
+    g.add(socket(bo));
     g.remove(two);
     expect(g.cards.peek(ann).table).toBeNull();
     // Bo chose nothing, but once choices are closed there is nothing left for them to do.
     g.cards.handle(bo, { type: 'sit' });
     expect(g.cards.peek(bo).table).toBeNull();
     await ok(g, st, { type: 'close_collecting', force: true });
-    g.cards.handle(bo, { type: 'sit' });
-    expect(g.cards.peek(bo).table).not.toBeNull();
+    // Someone who joins at night has no seat in the game, so none at the cards.
+    const late = newPlayerId();
+    await ok(g, null, {
+      type: 'join',
+      id: late as PlayerId,
+      name: 'Late',
+      rolePreference: 'none',
+      wantsStoryteller: false,
+    });
+    g.cards.handle(late, { type: 'sit' });
+    expect(g.cards.peek(late).table).toBeNull();
+    // A card table that fails in its own time, here in sending to Bo, is reported as the cards'.
+    let broken = false;
+    g.add({
+      ...socket(bo),
+      send(m) {
+        if (broken && m.type === 'cards') throw new Error('no cards');
+      },
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      g.cards.handle(bo, { type: 'sit' });
+      expect(g.cards.peek(bo).table).not.toBeNull();
+      broken = true;
+      for (let i = 0; i < 50 && !failed.mock.calls.length; i++) vi.advanceTimersToNextTimer();
+      expect(failed).toHaveBeenCalledWith(null, 'cards', new Error('no cards'));
+    } finally {
+      broken = false;
+      g.cards.reset();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the clock', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('waits on nothing when nothing will change with time', async () => {
+    const g = game();
+    await joined(g, 3);
+    vi.useFakeTimers();
+    g.wake();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('wakes once, just after the next change, however often it is asked', async () => {
+    const { g } = await autoplayNight();
+    vi.useFakeTimers({ now: Date.now() });
+    g.wake();
+    g.wake();
+    expect(vi.getTimerCount()).toBe(1);
+    const at = nextChangeAt(g.state, Date.now()) as number;
+    vi.advanceTimersToNextTimer();
+    expect(Date.now()).toBeGreaterThan(at);
+    g.dispose();
   });
 });
 
@@ -162,7 +223,8 @@ describe('an idle game', () => {
   it('is one with nobody connected, for longer than the idle time', () => {
     let now = 0;
     const g = games(() => now);
-    g.ensure('default');
+    // The default game is never evicted, however idle.
+    (g.ensure('default') as LiveGame).lastActivity = 0;
     const other = g.ensure('other') as LiveGame;
     other.lastActivity = 0;
     now = IDLE_MS;

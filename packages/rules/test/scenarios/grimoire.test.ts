@@ -48,7 +48,13 @@ describe('play again', () => {
     expect(s.state.script).toEqual(before.script);
     expect(s.state.seats).toEqual(before.seats);
     for (const p of [...s.state.players.values()]) {
-      expect(p).toMatchObject({ character: null, hasSeenRole: false, life: { alive: true, ghostVoteUsed: false } });
+      expect(p).toMatchObject({
+        character: null,
+        alignment: 'good',
+        self: { character: null, alignment: 'good' },
+        hasSeenRole: false,
+        life: { alive: true, ghostVoteUsed: false },
+      });
     }
     expect(s.state.conditions).toEqual([]);
     expect(s.state.events).toEqual([]);

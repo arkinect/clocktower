@@ -196,7 +196,7 @@ export const lilMonsta = defineRole<State>({
         ]);
         ctx.changeCharacter(me, minion, {
           reason: "Lil' Monsta becomes a Minion",
-          alignment: 'natural',
+          // A new character, the same alignment (ruling "A new character keeps its alignment").
           keepTies: true,
           // What a Minion starts knowing (the Godfather's Outsiders) comes the next night instead.
           startInfo: true,

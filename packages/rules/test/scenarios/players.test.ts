@@ -82,10 +82,11 @@ describe('what is shown, and when', () => {
       ed: 'empath',
       fi: 'butler',
       gus: 'sailor',
+      hal: 'witch',
     };
     const s = scene(c, { believed: { bo: 'seamstress' } }).start();
     const lines = s.g.view(as('cy')).me.messages.find((m) => m.title === 'Your fellow Minions')?.lines;
-    expect(lines?.[0]).toBe('The other Minions are: di.');
+    expect(lines?.[0]).toBe('The other Minions are: di, hal.');
     expect(JSON.stringify(s.g.view(as('cy')).me.messages)).not.toMatch(/marionette|ann/i);
     expect(s.g.view(as('bo')).me.messages).toEqual([]);
     expect(s.g.view(as('ann')).me.messages.map((m) => m.title)).toEqual(['Demon information']);
@@ -109,6 +110,8 @@ describe('what is shown, and when', () => {
       demon: [['Demon information', ['Your Minions: bo, cy', bluffs, tell]]],
       minion: [['Your fellow Minions', ['The other Minions are: cy.', 'The Demon is: ann.']]],
     });
+    // Two Demons, set by hand: the Minions learn both.
+    expect(told({ ...seven, di: 'no_dashii' }, 'official').minion[0]?.[1]).toContain('The Demon is: ann, di.');
     expect(told(seven, 'house').minion).toEqual([
       ['Your fellow Minions', ['The other Minions are: cy.', 'The Demon will reveal themselves to you at the table.']],
     ]);

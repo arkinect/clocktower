@@ -55,6 +55,8 @@ describe('setup assignment', () => {
   it("asks for a Traveller's alignment, and leaves every other character on its own", () => {
     const { rerender } = render(<AssignRow view={setupView} player={player({ character: 'beggar' })} />);
     expect(screen.getByLabelText('Alignment of Ann')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Alignment of Ann'), { target: { value: 'evil' } });
+    expect(run).toHaveBeenLastCalledWith({ type: 'set_alignment', playerId: player({}).id, alignment: 'evil' });
     rerender(<AssignRow view={setupView} player={player({ character: 'empath' })} />);
     expect(screen.queryByLabelText('Alignment of Ann')).toBeNull();
     expect(screen.getByLabelText('Character for Ann')).toBeTruthy();

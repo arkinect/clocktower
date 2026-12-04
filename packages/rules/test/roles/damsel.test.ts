@@ -69,7 +69,9 @@ describe('Damsel', () => {
       .submit({ di: ['ann'] })
       .decide('huntsman_new_role', 'empath');
     s.dawn();
-    expect([...s.state.abilities.values()].some((a) => a.roleId === 'damsel' && a.holder.kind === 'game')).toBe(true);
+    const kept = [...s.state.abilities.values()].find((a) => a.roleId === 'damsel' && a.holder.kind === 'game');
+    // Kept by the game, as the Storyteller's to run.
+    expect(kept).toMatchObject({ holder: { kind: 'game' }, origin: { kind: 'storyteller' } });
     expect(s.dayActions().filter((d) => d.roleId === 'damsel')).toEqual([]);
   });
   it('is not asked when only a Marionette thinks they are the Damsel', () => {

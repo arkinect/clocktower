@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { findRole, type GameStateT } from '../../src';
+import { Run } from '../../src/night/run';
+import { clone } from '../../src/util/clone';
 import { scene } from '../scenario';
 import { pid } from '../helpers/game';
 import { row } from '../helpers/scene';
@@ -126,5 +129,13 @@ describe('Moonchild', () => {
     s.act('moonchild', 'target', ['bo']);
     s.dusk().dawn();
     expect(s.alive('bo')).toBe(false);
+  });
+  it('run with no target recorded, chooses no one and spends the ability (it does not wake so)', () => {
+    const s = scene(cast).start().dawn();
+    const run = new Run({ world: clone(s.state) as GameStateT, moment: { kind: 'night', n: 1 }, seed: 1, now: 0 });
+    const a = run.reader.instances.find((x) => x.roleId === 'moonchild');
+    findRole('moonchild')?.ability.resolve?.(run.ctx(a!));
+    expect(JSON.stringify(run.log)).toContain('no player chosen');
+    expect(a?.used).toBe(true);
   });
 });

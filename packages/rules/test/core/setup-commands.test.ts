@@ -1,6 +1,7 @@
 // Setup's commands: what each refuses, and what it leaves.
 import { describe, expect, it } from 'vitest';
 import { pid, seated, ST } from '../helpers/game';
+import { findRole } from '../../src';
 import { scene } from '../scenario';
 
 const cast = { ann: 'imp', bo: 'poisoner', cy: 'empath', di: 't1', ed: 't2' };
@@ -103,6 +104,10 @@ describe('characters', () => {
     expect(history()).toEqual([]);
     s.g.st({ type: 'set_alignment', playerId: pid('cy'), alignment: 'good' });
     expect(history()).toMatchObject([{ from: 'evil', to: 'good', reason: 'Storyteller' }]);
+    // At night too.
+    s.dusk();
+    s.g.st({ type: 'set_alignment', playerId: pid('cy'), alignment: 'evil' });
+    expect(history()).toHaveLength(2);
   });
 });
 
@@ -117,6 +122,37 @@ describe('bluffs and setup choices', () => {
     );
     s.g.st({ type: 'set_bluffs', roleIds: [b, a] as never });
     expect(s.state.setup.bluffs).toEqual([b, a]);
+  });
+
+  it('a character for a player not yet seated, or a believed one for a character that has none', () => {
+    const s = scene(cast);
+    s.g.as(null, { type: 'join', id: pid('vi'), name: 'vi', rolePreference: 'none', wantsStoryteller: false });
+    s.g.st({ type: 'set_seating', order: s.state.seats.map((x) => x.playerId).filter((x) => x !== pid('vi')) });
+    expect(s.g.rejected(ST, { type: 'assign_character', playerId: pid('vi'), roleId: 'empath' as never })).toBe(
+      'Seat the player first.',
+    );
+    expect(s.g.rejected(ST, { type: 'set_believed', playerId: pid('cy'), roleId: null })).toBe(
+      'That character has no believed character.',
+    );
+  });
+
+  it('a deal suggested for nobody, and a first night with nobody, or with every missing choice named', () => {
+    const g = seated(names);
+    g.st({ type: 'set_seating', order: [] });
+    expect(g.rejected(ST, { type: 'suggest_distribution' })).toBe('Seat players first.');
+    expect(g.rejected(ST, { type: 'begin_first_night', force: true })).toBe('Nobody is seated.');
+    const s = scene(
+      { ...cast, cy: 'fortune_teller', di: 'balloonist' },
+      { fields: { fortune_teller: { herring: null } } as never },
+    );
+    expect(s.g.rejected(ST, { type: 'begin_first_night', force: false })).toMatch(/^Setup is incomplete: .+; .+$/);
+  });
+
+  it('a first night with no Demon on the script', () => {
+    const s = scene(cast);
+    s.g.st({ type: 'set_script', roleIds: s.state.script.filter((r) => findRole(r)?.type !== 'demon') });
+    s.g.st({ type: 'suggest_bluffs' });
+    expect(s.g.rejected(ST, { type: 'begin_first_night', force: false })).toBe('No Demon is enabled.');
   });
 
   it('too few good roles out of play for three bluffs', () => {
@@ -143,6 +179,14 @@ describe('bluffs and setup choices', () => {
     );
     expect(s.g.rejected(ST, { type: 'set_setup_field', abilityId: s.ability('imp'), field: 'word', value: 'x' })).toBe(
       'That role has no such setup choice.',
+    );
+    // An ability that is not in the game.
+    const zzAbility = 'a999' as never;
+    expect(s.g.rejected(ST, { type: 'set_setup_field', abilityId: zzAbility, field: 'word', value: 'x' })).toBe(
+      'No such ability.',
+    );
+    expect(s.g.rejected(ST, { type: 'suggest_setup_field', abilityId: zzAbility, field: 'word' })).toBe(
+      'No such ability.',
     );
   });
 
@@ -175,6 +219,11 @@ describe('what an unassigned character leaves behind', () => {
     expect(s.state.players.get(pid('di'))?.history.at(-1)).toMatchObject({ reason: 'Storyteller reassignment' });
     // The character they had is kept, as no longer theirs: the night's record may still name it.
     expect(s.state.abilities.get(s.ability('t1'))?.activeUntil).toBe('removed');
+    // At night too.
+    s.dusk();
+    s.g.st({ type: 'assign_character', playerId: pid('ed'), roleId: 'virgin' as never });
+    expect(s.state.players.get(pid('ed'))?.history.at(-1)).toMatchObject({ reason: 'Storyteller reassignment' });
+    expect(s.state.abilities.get(s.ability('t2'))?.activeUntil).toBe('removed');
   });
 
   it('an ability their old character gave them goes with it', () => {

@@ -54,7 +54,7 @@ export const huntsman = defineRole({
       });
       ctx.changeCharacter(t, next, {
         reason: 'Huntsman found the Damsel',
-        alignment: 'natural',
+        // A new character, the same alignment (ruling "A new character keeps its alignment").
         keepGranted: true,
         keepTies: true,
         startInfo: true,

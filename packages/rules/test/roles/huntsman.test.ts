@@ -24,6 +24,14 @@ describe('Huntsman', () => {
     s.nextNight();
     expect(s.truth('bo')).toHaveLength(1);
   });
+  it('a Damsel made evil stays evil as the Townsfolk', () => {
+    const s = scene(cast);
+    s.g.st({ type: 'set_alignment', playerId: pid('bo'), alignment: 'evil' });
+    s.start().submit({ ann: ['bo'] });
+    s.decide('huntsman_new_role', 'empath').dawn();
+    expect([s.character('bo'), s.alignment('bo')]).toEqual(['empath', 'evil']);
+  });
+
   it('a miss spends the use', () => {
     const s = scene(cast)
       .start()

@@ -19,8 +19,9 @@ const JINX = 'Jinx (Cannibal & ';
 function setEaten(ctx: AbilityCtx<State>, role: RoleId | null, fake: boolean) {
   const me = ctx.holder;
   ctx.dropPending(me, JINX);
-  // The same ability again is the one they have, freshly: what it gained stays, and a spent use comes back.
-  if (ctx.state.eaten && role === ctx.state.roleId) {
+  // The same ability again is the one they have, freshly: what it gained stays, and a spent use comes back. Not when
+  // one meal was evil and the other good: a real ability and a perceived one are not the same.
+  if (ctx.state.eaten && role === ctx.state.roleId && fake === ctx.state.fake) {
     ctx.refresh(ctx.state.eaten);
     ctx.setState({ ate: true, fake, eaten: ctx.state.eaten, roleId: role });
     return;

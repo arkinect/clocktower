@@ -27,6 +27,16 @@ describe('refused for a player who is not seated', () => {
     const e = s.state.events.findLast((x) => x.kind === 'execution');
     expect(e).toMatchObject({ playerId: null, died: false });
   });
+
+  it('killing or reviving, a nominee, a vote on them, a statement; and an ability that is not in the game', () => {
+    const s = day();
+    const refused = (c: Parameters<typeof s.g.rejected>[1]) => s.g.rejected(ST, c);
+    expect(refused({ type: 'mark_alive', playerId: zz, alive: false })).toBe('Not a seated player.');
+    expect(refused({ type: 'record_nomination', nominator: pid('di'), nominee: zz })).toBe('Not a seated player.');
+    expect(refused({ type: 'record_vote', nominee: zz, count: 1, voters: null })).toBe('Not a seated player.');
+    expect(refused({ type: 'record_statement', playerId: zz, text: 'I am the Mayor.' })).toBe('Not a seated player.');
+    expect(refused({ type: 'set_ability_used', abilityId: 'a999' as never, used: true })).toBe('No such ability.');
+  });
 });
 
 describe('life and death', () => {
@@ -156,10 +166,28 @@ describe('Travellers', () => {
     expect(add('vi', 'empath')).toBe('That character is not a Traveller.');
   });
 
+  it('an evil one added before the game learns the Demon with the evil team, not at once', () => {
+    const s = scene(cast);
+    s.g.as(null, { type: 'join', id: pid('vi'), name: 'vi', rolePreference: 'none', wantsStoryteller: false });
+    s.g.st({ type: 'set_seating', order: s.state.seats.map((x) => x.playerId).filter((x) => x !== pid('vi')) });
+    s.g.st({ type: 'add_traveller', playerId: pid('vi'), roleId: WANDERER as never, alignment: 'evil' });
+    expect(JSON.stringify(s.state.inbox.get(pid('vi')) ?? [])).not.toMatch(/The Demon/);
+    s.start();
+    expect(s.inbox('vi')).toContain('The Demon is: ann.');
+  });
+
+  it('an evil one in a game with no Demon in play is told so', () => {
+    const s = scene({ bo: 'poisoner', cy: 'slayer', di: 't1', ed: 't2', fi: 't3' }).start().dawn();
+    s.g.as(null, { type: 'join', id: pid('vi'), name: 'vi', rolePreference: 'none', wantsStoryteller: false });
+    s.g.st({ type: 'add_traveller', playerId: pid('vi'), roleId: WANDERER as never, alignment: 'evil' });
+    expect(s.inbox('vi')).toContain('There is no Demon in play.');
+  });
+
   it('a good one is told nothing; an evil one learns the Demon; both are shown in the seating once', () => {
     const s = joined();
     s.g.st({ type: 'add_traveller', playerId: pid('vi'), roleId: WANDERER as never, alignment: 'good' });
     expect(s.inbox('vi').join(' ')).not.toMatch(/The Demon is/);
+    expect(s.g.player(pid('vi')).history.at(-1)).toMatchObject({ reason: 'joined as a Traveller' });
     expect(s.state.publishedSeating.filter((id) => id === pid('vi'))).toHaveLength(1);
     // Gone and back again: still shown once.
     s.g.st({ type: 'remove_traveller', playerId: pid('vi') });
@@ -201,5 +229,12 @@ describe('game end', () => {
   it('the day can be forced only once the game has begun', () => {
     const s = scene(cast);
     expect(s.g.rejected(ST, { type: 'force_phase', phase: 'day' })).toBe('Begin the first night first.');
+    // By day it is the same day still.
+    const d = day();
+    d.g.st({ type: 'force_phase', phase: 'day' });
+    expect(d.state.phase).toEqual({ kind: 'day', n: 1 });
+    // Ended by the Storyteller, with no winner.
+    d.g.st({ type: 'force_phase', phase: 'ended' });
+    expect(d.state.phase).toEqual({ kind: 'ended', reason: 'storyteller', winner: null });
   });
 });

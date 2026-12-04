@@ -77,6 +77,17 @@ describe("Devil's Advocate", () => {
     expect(s.alive('bo')).toBe(false);
     expect(executions(s)).toEqual([[pid('bo'), true]]);
   });
+  it('poisoned by the Pukka after choosing, protects nobody, and that is logged as a malfunction', () => {
+    const s = scene({ ...cast, cy: 'pukka' })
+      .start()
+      .submit({ ann: ['di'], cy: ['ann'] })
+      .dawn();
+    expect(s.g.grimoire().dayNotices).toContain('di does not die if executed today.');
+    s.execute('di').dusk();
+    expect(s.alive('di')).toBe(false);
+    const failed = s.state.events.find((e) => e.kind === 'malfunction' && e.playerId === pid('ann'));
+    expect(failed).toMatchObject({ detail: "Devil's Advocate protection failed" });
+  });
   it('poisoned when choosing, protects nobody the next day', () => {
     const s = scene({ ...cast, di: 'poisoner' })
       .start()

@@ -2,6 +2,7 @@
 import type { Command, PlayerId, RoleId } from '@ct/protocol';
 import { createGame, dispatch, playerView, storytellerView, type GameStateT, type LogEntry } from '../../src';
 import { PLAIN_SCRIPT } from './plain';
+import { noBlanks, quietPrompts } from './words';
 
 /** A player's id: their name in hex, padded to the length of a real one. An id stays as it is. */
 export function pid(name: string): PlayerId {
@@ -14,11 +15,18 @@ export const nameOf = (id: string) => Buffer.from(id.replace(/(00)+$/, ''), 'hex
 export const ST = pid('st');
 
 export class TestGame {
+  /**
+   * The long random games look at the whole game, the Storyteller's console and the phones once a phase, not after
+   * every command: the same words, at a fraction of the time.
+   */
+  static oncePerPhase = false;
   state: GameStateT;
   log: LogEntry[] = [];
   now = 1000;
   seed = 1;
   data: unknown;
+  private phonesSeen: number | null = null;
+  private phaseSeen = '';
 
   constructor(
     readonly code = 'TEST',
@@ -35,7 +43,22 @@ export class TestGame {
       this.state = res.state;
       this.log.push(res.entry);
       this.data = res.data;
-    }
+      const quiet = quietPrompts(this.state);
+      noBlanks(`what ${command.type} replied`, res.data, quiet);
+      const p = this.state.phase;
+      const phase = JSON.stringify([p.kind, 'n' in p ? p.n : 0, 'stage' in p ? p.stage : '']);
+      if (TestGame.oncePerPhase && phase === this.phaseSeen) return res;
+      this.phaseSeen = phase;
+      noBlanks(`the game after ${command.type}`, this.state, quiet);
+      // The Storyteller's words are in the review and the day's actions.
+      const words = (p.kind === 'night' && p.stage === 'review') || p.kind === 'day';
+      if (words && this.state.storytellerId) noBlanks(`the grimoire after ${command.type}`, this.grimoire(), quiet);
+      // Each night's pickers are on the phones once choices open: look at every seated player's, once a night.
+      if (p.kind === 'night' && p.stage === 'collecting' && this.phonesSeen !== p.n) {
+        this.phonesSeen = p.n;
+        for (const seat of this.state.seats) if (!seat.left) this.view(seat.playerId);
+      }
+    } else noBlanks(`the refusal of ${command.type}`, { error: res.error });
     return res;
   }
 
@@ -58,7 +81,9 @@ export class TestGame {
   }
 
   view(id: PlayerId) {
-    return playerView(this.state, id, this.now);
+    const v = playerView(this.state, id, this.now);
+    noBlanks("a player's phone", v, quietPrompts(this.state, true));
+    return v;
   }
 
   grimoire() {

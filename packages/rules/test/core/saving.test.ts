@@ -45,6 +45,19 @@ describe('saving', () => {
     expect(saveState(back!)).toBe(saved);
   });
 
+  it('a game after a night with a death reads back the same, the death dated to that night', () => {
+    const s = scene({ ann: 'empath', bo: 'imp', cy: 't1', di: 't2', ed: 't3' })
+      .start()
+      .dawn()
+      .dusk()
+      .submit({ bo: ['cy'] })
+      .dawn();
+    expect(s.state.events.filter((e) => e.kind === 'death')).toMatchObject([
+      { at: { kind: 'night', n: 1 }, playerId: pid('cy'), cause: 'demon_attack' },
+    ]);
+    expect(loadState(saveState(s.state)).state).toEqual(s.state);
+  });
+
   it('says why a snapshot cannot be read back', () => {
     expect(loadState('{"players":')).toEqual({ state: null, reason: 'unreadable snapshot' });
     expect(loadState('{}')).toEqual({ state: null, reason: 'snapshot failed the schema' });

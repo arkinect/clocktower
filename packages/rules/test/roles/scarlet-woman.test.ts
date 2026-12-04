@@ -16,6 +16,8 @@ describe('Scarlet Woman', () => {
     s.dusk();
     expect(s.character('bo')).toBe('imp');
     expect(s.inbox('bo')).toContain('You are now the Imp');
+    // Sent as night 1 opens, and dated to it.
+    expect(s.state.inbox.get(pid('bo'))?.find((m) => m.title === 'You are now the Imp')?.n).toBe(1);
     expect(s.specs('bo')[0]?.roleId).toBe('imp');
     expect(s.review().res.decisions).toEqual([]);
   });
@@ -92,6 +94,21 @@ describe('Scarlet Woman', () => {
       .submit({ cy: ['bo'] })
       .dawn();
     s.execute('ann').dusk();
+    expect(s.character('bo')).toBe('scarlet_woman');
+  });
+  it('made good, becomes a good Demon', () => {
+    const s = scene(cast).start().dawn();
+    s.g.st({ type: 'set_alignment', playerId: pid('bo'), alignment: 'good' });
+    s.execute('ann').dusk();
+    expect([s.character('bo'), s.alignment('bo')]).toEqual(['imp', 'good']);
+  });
+  it('poisoned after the Demon dies by day, not at that dusk nor any after', () => {
+    const s = scene(cast).start().dawn();
+    s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    s.g.st({ type: 'add_condition', target: pid('bo'), condition: 'poisoned' });
+    s.dusk();
+    expect(s.character('bo')).toBe('scarlet_woman');
+    s.dawn().dusk();
     expect(s.character('bo')).toBe('scarlet_woman');
   });
 });

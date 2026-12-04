@@ -12,6 +12,18 @@ describe('Sailor', () => {
     s.decide('sailor', 'bo').dawn();
     expect(s.alive('ann')).toBe(true);
   });
+  it("poisoned by another player's ability, dies, and that is logged as a malfunction", () => {
+    const s = scene({ ...cast, bo: 'poisoner' })
+      .start()
+      .nextNight()
+      .submit({ bo: ['ann'], ann: ['di'], cy: ['ann'] });
+    s.decide('sailor', 'di').review();
+    expect(s.res.malfunctions).toContainEqual(
+      expect.objectContaining({ playerId: pid('ann'), detail: 'Sailor protection failed' }),
+    );
+    s.dawn();
+    expect(s.alive('ann')).toBe(false);
+  });
   it('dies when they are the drunk one', () => {
     const s = scene(cast)
       .start()

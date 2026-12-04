@@ -20,6 +20,12 @@ const babysitter = (s: Scene) => part(s, 'token')?.holder;
 const isDemon = (s: Scene, id: string) => s.g.grimoire().players.find((p) => p.id === pid(id))?.isDemon;
 
 describe("Lil' Monsta", () => {
+  it('made good before the game, becomes a good Minion', () => {
+    const s = scene(cast, opts);
+    s.g.st({ type: 'set_alignment', playerId: pid('ann'), alignment: 'good' });
+    s.start().dawn();
+    expect([s.character('ann'), s.alignment('ann')]).toEqual(['baron', 'good']);
+  });
   it('needs a Minion chosen at setup', () => {
     const s = scene(cast);
     expect(s.g.grimoire().setup.checklist.find((c) => c.id === 'lil_monsta')).toMatchObject({

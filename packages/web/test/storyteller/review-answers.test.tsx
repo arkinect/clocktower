@@ -262,6 +262,21 @@ describe("a player's card", () => {
     ]);
   });
 
+  it('a card opens even when the browser will not store it (a private window)', async () => {
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('No storage.');
+    });
+    try {
+      render(<Review view={view()} />);
+      const add = screen.getByRole('combobox', { name: 'Add a player' }) as HTMLSelectElement;
+      await userEvent.selectOptions(add, ANN);
+      expect(refuse).toHaveBeenCalled();
+      expect([...add.options].map((o) => o.value)).not.toContain(ANN);
+    } finally {
+      refuse.mockRestore();
+    }
+  });
+
   it('a card saved in a form this version cannot read is forgotten', () => {
     const v = view();
     localStorage.setItem(`ct.review.cards:${v.code}:2`, '{not json');

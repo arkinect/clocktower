@@ -21,6 +21,7 @@ describe('Witch King', () => {
       ],
       distinct: true,
       allowDecline: true,
+      declineLabel: 'No one',
     });
     s.submit({ ann: [] }).review();
     expect(actor(s, 'ann', 'witch_king')?.outcome).toContain('chose no one: no curse, no kill');
@@ -42,6 +43,8 @@ describe('Witch King', () => {
       .submit({ ann: ['bo', 'cy'] })
       .review();
     expect(actor(two, 'ann', 'witch_king')?.outcome).toContain('bo and cy are cursed: dies if nominated tomorrow');
+    // The night's record gives the choice with its mode.
+    expect(actor(two, 'ann', 'witch_king')?.input).toBe('curse: bo, cy');
   });
 
   it('a kill is tonight, as the Demon, and curses no one; they may curse the next night', () => {

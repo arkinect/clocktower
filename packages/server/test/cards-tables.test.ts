@@ -1,6 +1,6 @@
 // The card tables: who sits where, when they open and close, and what each phone is sent.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Card, CardsView } from '@ct/protocol';
+import { CardsAction, type Card, type CardsView } from '@ct/protocol';
 import { SEATS, Tables, type CardsTiming } from '../src/cards/tables';
 import { firstChoices, start, table, type Client, type Harness } from './helpers/client';
 import { seeded } from './helpers/seeded';
@@ -142,6 +142,18 @@ describe('the card tables', () => {
     // No two cards anywhere share an id, though they come from two decks.
     const held = ['bo', 'cy', 'di', 'ed', 'ann'].flatMap((n) => ids(tables.peek(n).hand));
     expect(new Set(held).size).toBe(held.length);
+    // And each is one a phone may send back to play.
+    for (const card of held) expect(CardsAction.safeParse({ type: 'play', card }).success, `${card}`).toBe(true);
+    tables.reset();
+  });
+
+  it('seats a newcomer at the fullest table with room, wherever it is in the list', () => {
+    const { tables } = room(SLOW_BOTS);
+    for (const n of ['ann', 'bo', 'cy', 'di', 'ed', 'fi', 'gu']) tables.handle(n, { type: 'sit' });
+    // The first table keeps only Di; the second has Ed, Fi and Gu.
+    for (const n of ['ann', 'bo', 'cy']) tables.handle(n, { type: 'leave' });
+    tables.handle('hy', { type: 'sit' });
+    expect(tables.peek('hy').table).toBe(tables.peek('ed').table);
     tables.reset();
   });
 
@@ -405,6 +417,7 @@ describe('the card tables, seen from the phones', () => {
   });
 
   it('a bot plays its cards, and its turn always ends with its one move', () => {
+    let passedOn = 0;
     for (let seed = 1; seed <= 5; seed++) {
       const { tables, view } = room({ ...QUICK, turnMs: 1e9, roundGapMs: 1e8 }, seed);
       tables.handle('ann', { type: 'sit' });
@@ -413,12 +426,29 @@ describe('the card tables, seen from the phones', () => {
         const after = view('ann');
         if (before.result !== null || after.result !== null) return;
         const bot = turnOf(before);
+        // While the round runs one seat has the turn, and from Ann's own seat it is hers when she may move.
+        expect(before.seats.filter((s) => s.turn)).toHaveLength(1);
+        expect(bot === 0).toBe(before.myTurn);
         if (bot > 0) expect(turnOf(after), `seed ${seed}`).not.toBe(bot);
+        // Owing nothing, a bot with no card to play draws one, and only one.
+        if (bot > 0 && !before.note?.includes('must draw')) {
+          const gained = (after.seats[bot]?.count ?? 0) - (before.seats[bot]?.count ?? 0);
+          expect(gained, `seed ${seed}`).toBeLessThanOrEqual(1);
+        }
+        // Owing cards with a +2 in hand, it passes them on rather than drawing.
+        if (
+          bot > 0 &&
+          before.note?.includes('must draw') &&
+          (after.seats[bot]?.count ?? 0) < (before.seats[bot]?.count ?? 0)
+        ) {
+          passedOn++;
+        }
         fewest = Math.min(fewest, ...after.seats.slice(1).map((s) => s.count));
       });
       expect(fewest).toBeLessThan(7);
       tables.reset();
     }
+    expect(passedOn).toBeGreaterThan(0);
   });
 
   it("says where a skip or a draw card landed from each player's own seat", () => {
@@ -430,6 +460,8 @@ describe('the card tables, seen from the phones', () => {
       const look = () => {
         const [a, b] = [view('ann').note, view('bo').note];
         for (const n of [a, b]) if (n) notes.add(n.replace(/\d+/, 'N'));
+        // A skip is a skip, not drawing nothing.
+        expect(`${a} ${b}`).not.toMatch(/drew 0/);
         // Never both "you", and someone owing is told to draw while the other is told another seat must.
         expect(a?.startsWith('You') && b?.startsWith('You')).toBeFalsy();
         expect(a?.startsWith('Draw') && b?.startsWith('Draw')).toBeFalsy();
@@ -478,6 +510,8 @@ describe('the card tables, seen from the phones', () => {
       if (after.myTurn) {
         drewPlayable = true;
         expect([after.canDraw, after.canPass]).toEqual([false, true]);
+        // The card she drew is the one she may play.
+        expect(after.hand.filter((c) => c.playable)).toHaveLength(1);
         tables.handle('ann', { type: 'pass' });
       }
     }
@@ -546,11 +580,17 @@ describe('the card table over sockets', () => {
     await st.do({ type: 'close_collecting', force: true });
     await st.until((v) => v.phase.stage === 'review');
     await st.do({ type: 'accept_all_defaults' });
+    const atDawn = ids(game.cards.peek(ann.id).hand);
+    expect(atDawn.length).toBeGreaterThan(0);
     await st.do({ type: 'publish_dawn', force: true });
     // Dawn: the table is gone, and asking for a seat gets none.
     await ann.untilCards((t) => t === null);
     ann.cards = undefined;
     ann.play({ type: 'sit' });
     expect(await ann.untilCards(() => true)).toBeNull();
+    // The day keeps her hand for the next night; the game's end throws it away.
+    expect(ids(game.cards.peek(ann.id).hand)).toEqual(atDawn);
+    await st.do({ type: 'end_game' });
+    expect(game.cards.peek(ann.id).hand).toBeNull();
   });
 });

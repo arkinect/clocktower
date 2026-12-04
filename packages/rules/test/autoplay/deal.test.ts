@@ -163,6 +163,17 @@ describe('the deal', () => {
     expect(table(4).rejected(pid('n0'), { type: 'deal' })).toBe('Autoplay needs 5 to 15 players.');
   });
 
+  it('is refused before everyone is seated, and by a script short of two types, naming both', () => {
+    const g = table(7);
+    g.sw({ type: 'steward_seating', order: g.ids.slice(1) });
+    expect(g.rejected(g.steward, { type: 'deal' })).toBe('Seat everyone first.');
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    const short = table(8, [...type('townsfolk').slice(0, 4), ...type('minion'), roleId('imp')]);
+    const fit = short.console().setup.fit;
+    expect(fit).toHaveLength(2);
+    expect(short.rejected(short.steward, { type: 'deal' })).toBe(fit.join(' '));
+  });
+
   it('is refused by a script with too few good characters left over for the Demon’s three bluffs', () => {
     const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
     // Seven players: five Townsfolk and no Outsider in play, so five in play and three bluffs make eight.

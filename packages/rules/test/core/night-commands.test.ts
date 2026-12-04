@@ -55,6 +55,15 @@ describe('each command at its own stage', () => {
   });
 });
 
+describe('refused for a player who is not seated', () => {
+  it('their own choices, and choices entered for them', () => {
+    const s = night();
+    s.g.as(null, { type: 'join', id: pid('vi'), name: 'vi', rolePreference: 'none', wantsStoryteller: false });
+    expect(s.g.rejected(pid('vi'), { type: 'submit_night', actions: {} })).toBe('You are not seated in this game.');
+    expect(s.g.rejected(ST, { type: 'submit_for', playerId: pid('vi'), actions: {} })).toBe('Not a seated player.');
+  });
+});
+
 describe('what the commands record', () => {
   it("whether a choice was the player's own or entered for them", () => {
     const s = night();

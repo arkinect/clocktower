@@ -30,6 +30,10 @@ describe('the Philosopher choosing', () => {
     expect(options).not.toContain('philosopher');
   });
 
+  it('may wait for another night', () => {
+    expect(scene(cast).start().specs('ann')[0]).toMatchObject({ allowDecline: true, declineLabel: 'Not tonight' });
+  });
+
   it('a chosen Empath gives a result that night and every night, on night 0 or after waiting', () => {
     const early = scene(cast)
       .start()

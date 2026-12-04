@@ -13,7 +13,7 @@ describe('Balloonist', () => {
   it('holds setup until the choice is made', () => {
     const item = (s: ReturnType<typeof scene>) => s.g.grimoire().setup.checklist.find((c) => c.id === 'balloonist');
     const unset = scene({ ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' });
-    expect(item(unset)).toMatchObject({ done: false, blocking: true });
+    expect(item(unset)).toMatchObject({ done: false, blocking: true, label: 'Balloonist: Outsiders +0 or +1' });
     const set = scene(
       { ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2', ed: 'm1' },
       { fields: { balloonist: { outsiders: '+0' } } },
@@ -28,6 +28,13 @@ describe('Balloonist', () => {
     const field = s.g.grimoire().setup.fields.find((f) => f.title.startsWith('Godfather'));
     expect(field?.options.map((o) => o.id)).toEqual(['+1']);
   });
+  it('names a player with no character as having none', () => {
+    const s = scene({ ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2' });
+    s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: null });
+    s.start();
+    expect(s.decision('balloonist').options.find((o) => o.id === pid('di'))?.label).toBe('di (no character)');
+  });
+
   it('shows a type different from last night, and may return to an earlier one', () => {
     const s = scene({ ann: 'balloonist', bo: 't1', cy: 'd1', di: 't2' }).start();
     s.decide('balloonist', 'bo');

@@ -6,6 +6,8 @@ import { makeRng, type Rng } from '../../src/util/rng';
 import { eachSeed, randomActions, seatedIds } from '../helpers/fuzz';
 import { pid, ST, TestGame } from '../helpers/game';
 
+TestGame.oncePerPhase = true;
+
 function setUp(rng: Rng, count: number) {
   const g = new TestGame('W');
   g.as(null, { type: 'join', id: ST, name: 'Storyteller', rolePreference: 'none', wantsStoryteller: true });

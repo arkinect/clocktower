@@ -48,7 +48,7 @@ export function handOverDemon(ctx: AbilityCtx<unknown>, to: PlayerId, from: Play
   }
   ctx.changeCharacter(to, src.role, {
     reason: 'became the Demon',
-    alignment: 'natural',
+    // A new character, the same alignment (ruling "A new character keeps its alignment").
     keepGranted: true,
     keepTies: true,
   });

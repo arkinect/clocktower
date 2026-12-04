@@ -28,6 +28,7 @@ describe('the Farmer', () => {
     s.decide('farmer', 'fi').dawn();
     expect(s.character('fi')).toBe('farmer');
     expect(s.alignment('fi')).toBe('good');
+    expect(s.g.player(pid('fi')).history.at(-1)).toMatchObject({ to: 'farmer', reason: 'became a Farmer' });
     expect(titles(s, 'fi')).toContain('You are now the Farmer');
     expect(s.inbox('fi')).toContain('When you die at night, an alive good player becomes a Farmer.');
   });
