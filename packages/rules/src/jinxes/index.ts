@@ -8,6 +8,7 @@ import { cannibalZealot } from './cannibal-zealot';
 import { lilMonstaPsychopath } from './lil-monsta-psychopath';
 import { lilMonstaScarletWoman } from './lil-monsta-scarlet-woman';
 import { marionetteBalloonist } from './marionette-balloonist';
+import { huntsmanWhiteHart } from './huntsman-white-hart';
 import { marionetteHuntsman } from './marionette-huntsman';
 import { marionetteLilMonsta } from './marionette-lil-monsta';
 import { mastermindVigormortis } from './mastermind-vigormortis';
@@ -30,6 +31,7 @@ for (const jinx of [
   lilMonstaScarletWoman,
   scarletWomanAlHadikhia,
   alHadikhiaMastermind,
+  huntsmanWhiteHart,
 ]) {
   registerJinx(jinx);
 }

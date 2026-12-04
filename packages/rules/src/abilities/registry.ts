@@ -32,6 +32,13 @@ export function makesDemon(a: Instance): boolean {
   return typeof flag === 'function' ? flag(a) : !!flag;
 }
 
+/** The characters that must be in play with this one, each read as whatever stands in for it on this script. */
+export function requirements(script: readonly RoleId[], role: RoleId): RoleId[] {
+  return (roleDef(role).setupRules?.requires ?? []).map(
+    (needed) => script.find((x) => findRole(x)?.setupRules?.standsIn === needed) ?? needed,
+  );
+}
+
 export const findRole = (id: string): RoleDef | undefined => roles.get(id as RoleId);
 
 export const allRoles = (): RoleDef[] => [...roles.values()];

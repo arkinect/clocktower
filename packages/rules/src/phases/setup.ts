@@ -35,7 +35,11 @@ export function setScript(ctx: Ctx, roles: readonly RoleId[]) {
     roles.every((r) => findRole(r)),
     'Unknown role.',
   );
-  ctx.s.script = [...new Set(roles)];
+  const list = [...new Set(roles)];
+  // A character and the one it replaces (the White Hart and the Damsel) never share a script: the one listed last stays,
+  // so checking one unchecks the other.
+  const replaces = (a: RoleId, b: RoleId) => roleDef(a).setupRules?.standsIn === b;
+  ctx.s.script = list.filter((r, i) => !list.slice(i + 1).some((x) => replaces(x, r) || replaces(r, x)));
 }
 
 export function setSeating(ctx: Ctx, order: readonly PlayerId[]) {

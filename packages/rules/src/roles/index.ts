@@ -54,6 +54,7 @@ import { slayer } from './slayer';
 import { teaLady } from './tea-lady';
 import { vigormortis } from './vigormortis';
 import { virgin } from './virgin';
+import { whiteHart } from './white-hart';
 import { witch } from './witch';
 import { witchKing } from './witch-king';
 import { zealot } from './zealot';
@@ -94,6 +95,8 @@ const SHEET = [
   moonchild,
   goon,
   butler,
+  // Before the Damsel, which it replaces: a script listing both ("All roles") keeps the one listed last.
+  whiteHart,
   damsel,
   zealot,
   mezepheles,
@@ -119,4 +122,5 @@ const SHEET = [
   witchKing,
 ];
 
-for (const role of SHEET) registerRole(role, { onDefaultScript: true });
+// Homebrew roles are registered but left off the default script: a Storyteller adds them by hand.
+for (const role of SHEET) registerRole(role, { onDefaultScript: !role.homebrew });

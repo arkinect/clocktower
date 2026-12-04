@@ -1,8 +1,49 @@
 import { roleId, type PlayerId, type RoleId } from '@ct/protocol';
 import { defineRole } from '../abilities/define';
+import type { AbilityCtx } from '../night/context';
 import { choosePlayers, confirmChoice } from './lib';
 
 const DAMSEL = roleId('damsel');
+
+/** The Huntsman's choice tonight: `quarry`, if chosen, becomes a not-in-play Townsfolk. */
+export function hunt(ctx: AbilityCtx<unknown>, quarry: RoleId) {
+  const [t] = ctx.choice as PlayerId[];
+  if (!t) return;
+  const name = ctx.roleName(quarry);
+  ctx.markUsed();
+  confirmChoice(ctx, t);
+  if (ctx.impaired) {
+    ctx.outcome('impaired: no effect, use spent');
+    return;
+  }
+  if (ctx.character(t) !== quarry) {
+    ctx.outcome(`${ctx.name(t)} is not the ${name}: nothing happens`);
+    return;
+  }
+  const taken: (RoleId | undefined | null)[] = [...ctx.inPlay, ...ctx.believedInPlay];
+  const cands = ctx.scriptOfType('townsfolk').filter((r) => !taken.includes(r));
+  if (!cands.length) {
+    ctx.outcome(`WARNING: no Townsfolk left out of play, the ${name} stays the ${name}`);
+    return;
+  }
+  const next = ctx.decide({
+    key: { kind: 'huntsman_new_role' },
+    title: `Huntsman found the ${name} (${ctx.name(t)}): they become…`,
+    description: 'A Townsfolk not in play. Their new ability works from the next night.',
+    options: cands.map((r) => ({ id: r, label: ctx.roleName(r) })),
+    default: ctx.rng('role').pick(cands),
+  });
+  ctx.changeCharacter(t, next, {
+    reason: `Huntsman found the ${name}`,
+    // A new character, the same alignment (ruling "A new character keeps its alignment").
+    keepGranted: true,
+    keepTies: true,
+    startInfo: true,
+    noActTonight: true,
+  });
+  ctx.notify(t, `Your role is now ${ctx.roleName(next)}`, [ctx.role(next).abilityText]);
+  ctx.outcome(`the ${name} (${ctx.name(t)}) becomes the ${ctx.roleName(next)}`);
+}
 
 export const huntsman = defineRole({
   id: roleId('huntsman'),
@@ -17,6 +58,7 @@ export const huntsman = defineRole({
   ability: {
     wakes: (ctx) => !ctx.ability.used,
     picker: (ctx) =>
+      ctx.jinx('replacePicker') ??
       choosePlayers(
         'Huntsman',
         'Once per game: choose a player. The Damsel, if chosen, becomes a not-in-play Townsfolk.',
@@ -26,42 +68,6 @@ export const huntsman = defineRole({
           decline: 'Not tonight',
         },
       ),
-    resolve(ctx) {
-      const [t] = ctx.choice as PlayerId[];
-      if (!t) return;
-      ctx.markUsed();
-      confirmChoice(ctx, t);
-      if (ctx.impaired) {
-        ctx.outcome('impaired: no effect, use spent');
-        return;
-      }
-      if (ctx.character(t) !== DAMSEL) {
-        ctx.outcome(`${ctx.name(t)} is not the Damsel: nothing happens`);
-        return;
-      }
-      const taken: (RoleId | undefined | null)[] = [...ctx.inPlay, ...ctx.believedInPlay];
-      const cands = ctx.scriptOfType('townsfolk').filter((r) => !taken.includes(r));
-      if (!cands.length) {
-        ctx.outcome('WARNING: no Townsfolk left out of play, the Damsel stays the Damsel');
-        return;
-      }
-      const next = ctx.decide({
-        key: { kind: 'huntsman_new_role' },
-        title: `Huntsman found the Damsel (${ctx.name(t)}): she becomes…`,
-        description: 'A Townsfolk not in play. Her new ability works from the next night.',
-        options: cands.map((r) => ({ id: r, label: ctx.roleName(r) })),
-        default: ctx.rng('role').pick(cands),
-      });
-      ctx.changeCharacter(t, next, {
-        reason: 'Huntsman found the Damsel',
-        // A new character, the same alignment (ruling "A new character keeps its alignment").
-        keepGranted: true,
-        keepTies: true,
-        startInfo: true,
-        noActTonight: true,
-      });
-      ctx.notify(t, `Your role is now ${ctx.roleName(next)}`, [ctx.role(next).abilityText]);
-      ctx.outcome(`the Damsel (${ctx.name(t)}) becomes the ${ctx.roleName(next)}`);
-    },
+    resolve: (ctx) => hunt(ctx, DAMSEL),
   },
 });

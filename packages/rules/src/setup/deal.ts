@@ -1,7 +1,7 @@
 // Autoplay's deal: a complete, legal, random setup that nobody sees. The characters are drawn first, so they follow the
 // counts and never who asked for what. Then who gets which, what they believe, and every other choice of the setup.
 import type { CharacterType, PlayerId, RoleId } from '@ct/protocol';
-import { findRole, PLAYER_TYPES, roleDef } from '../abilities/registry';
+import { findRole, PLAYER_TYPES, requirements, roleDef } from '../abilities/registry';
 import { Reader } from '../derive/reader';
 import { SETUP_MOMENT, type GameState } from '../model/state';
 import { HookCtx } from '../night/context';
@@ -90,7 +90,7 @@ function drawCharacters(s: GameState, rng: Rng, chosen: Chosen): RoleId[] | null
   const outsiders = pool('outsider').slice(0, after[1]);
   const all = [...evil, ...towns, ...outsiders];
   for (const role of all.slice()) {
-    for (const needed of roleDef(role).setupRules?.requires ?? []) {
+    for (const needed of requirements(r.w.script, role)) {
       if (all.includes(needed) || !r.onScript(needed)) continue;
       const sameType = all.filter((x) => roleDef(x).type === roleDef(needed).type);
       if (sameType.length) all[all.indexOf(rng.pick(sameType))] = needed;
@@ -100,7 +100,7 @@ function drawCharacters(s: GameState, rng: Rng, chosen: Chosen): RoleId[] | null
   const wanted = counts(all);
   const fits = PLAYER_TYPES.every((t, i) => all.filter((x) => roleDef(x).type === t).length === wanted[i]);
   const rules = all.map((x) => roleDef(x).setupRules);
-  if (!fits || rules.some((x) => x?.requires?.some((q) => !all.includes(q)))) return null;
+  if (!fits || all.some((x) => requirements(r.w.script, x).some((q) => !all.includes(q)))) return null;
   return rules.some((x) => x?.excludes?.some((e) => all.includes(e))) ? null : all;
 }
 

@@ -4,7 +4,7 @@
    folder. Start from the character's wiki page and its jinxes. [mechanics.md](mechanics.md) lists the primitives each
    official character needs. A character that is not official gets `homebrew: true`.
 2. Import it in `packages/rules/src/roles/index.ts` and add it to `SHEET`, at its place in sheet order. That registers
-   the role and puts it on the default script.
+   the role and, unless it is homebrew, puts it on the default script.
 3. Add its icon as `packages/web/public/icons/<role_id>.png`, named by the role id (`al_hadikhia.png`). If it does not
    come from a source [NOTICE.md](../NOTICE.md) already names, add the source there.
 4. Add `packages/rules/test/roles/<role>.test.ts`. Every line of the role must be run by a test: CI holds each package
