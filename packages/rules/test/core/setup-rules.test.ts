@@ -66,7 +66,10 @@ describe('the checklist', () => {
   });
 
   it('a character that needs another in play says so, and blocks until it is', () => {
-    const s = scene({ ann: 'huntsman', bo: 'imp', cy: 'empath', di: 'butler', ed: 'sailor' });
+    const s = scene(
+      { ann: 'huntsman', bo: 'imp', cy: 'empath', di: 'butler', ed: 'sailor' },
+      { without: ['white_hart'] },
+    );
     expect(item(s, 'requires:huntsman:damsel')).toEqual({
       id: 'requires:huntsman:damsel',
       label: 'Huntsman needs the Damsel in play',

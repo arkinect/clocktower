@@ -23,3 +23,6 @@ export function countBelieved(ctx: AbilityCtx<unknown>, who: RoleId, name: strin
     }
   }
 }
+
+/** The spec of the homebrew White Hart, for its jinxes. */
+export const WHITE_HART_SPEC = 'https://github.com/arkinect/clocktower/blob/main/docs/white-hart.md';

@@ -54,6 +54,7 @@ import { slayer } from './slayer';
 import { teaLady } from './tea-lady';
 import { vigormortis } from './vigormortis';
 import { virgin } from './virgin';
+import { whiteHart } from './white-hart';
 import { witch } from './witch';
 import { witchKing } from './witch-king';
 import { zealot } from './zealot';
@@ -95,6 +96,7 @@ const SHEET = [
   goon,
   butler,
   damsel,
+  whiteHart,
   zealot,
   mezepheles,
   devilsAdvocate,

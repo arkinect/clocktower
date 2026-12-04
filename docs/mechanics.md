@@ -4,30 +4,30 @@ Every general mechanic the engine offers, whether or not a current role uses it,
 character needs. Each row of this first table has a test in `packages/rules/test/framework/mechanics.test.ts`, written
 against throwaway characters. A future official character should mean writing its file, not changing the core.
 
-| Mechanic                            | Primitive                                                             | Current roles                                   | Future characters                              |
-| ----------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
-| Character change on any player      | `ctx.changeCharacter`                                                 | Scarlet Woman, Farmer, Huntsman and Damsel, Imp | Pit-Hag, Barber, Hatter, Engineer              |
-| Alignment change                    | `ctx.changeAlignment`                                                 | Goon, Mezepheles                                | Cult Leader                                    |
-| Gained, hidden and moving abilities | `ctx.grant`, `ctx.move`, `shownAs`                                    | Philosopher, Cannibal, Lil' Monsta              | Boffin                                         |
-| Bare information                    | `ctx.inform` typed answers, `say` words; bare when masked             | Cannibal                                        | none named                                     |
-| Believed-only ability               | `perceivedOnly`, `believes`                                           | Drunk, Marionette, Cannibal's false eat         | Lunatic                                        |
-| Abilities with no player holder     | holder `storyteller` or `game`; Loric fixed at setup                  | Damsel's leftover guess                         | Fabled, Loric                                  |
-| Travellers                          | `add_traveller`, `exile_traveller`, public character, resident counts | none                                            | all Travellers                                 |
-| Full registration                   | `registersAs` returns character, type, alignment, alive               | Recluse                                         | Spy, Zombuul                                   |
-| Setup rules as data                 | `setupRules`, `believes`: counts, Demon count, neighbours, bluffs     | Baron, Balloonist, Godfather, Huntsman, Drunk   | Atheist, Legion, Riot, Kazali, Lunatic, Hermit |
-| Evil information                    | evil-info step, `settings.evilInfoPolicy`, `modifyEvilInfo`           | Marionette, Lil' Monsta                         | Magician, Poppy Grower                         |
-| Day events with hooks               | `onDayEvent`: nomination, vote, execution (at dusk), exile, statement | Cannibal, Mastermind, Mayor                     | Princess, Vizier, Riot, Goblin                 |
-| Game end                            | `checkGameEnd`, `suggestGameEnd`, `suppressGameEnd`, confirmation     | Mayor, Mastermind, Damsel                       | Saint, Evil Twin, Vortox, Heretic              |
-| Information transform               | `transformInfo` over every result                                     | none                                            | Vortox                                         |
-| Visibility grants                   | `visibility`                                                          | none                                            | Spy, Widow                                     |
-| Madness                             | `mad` condition, `record_broke_madness`                               | none                                            | Cerenovus, Harpy, Mutant                       |
-| Kill interception and redirect      | `interceptKill` by `interceptPriority`, re-entering once              | Sailor, Innkeeper, Tea Lady, Fool, Mayor        | Monk, Soldier                                  |
-| Death and execution triggers        | `onDeath`, `onDayEvent`                                               | Scarlet Woman, Ravenkeeper, Farmer, Grandmother | many                                           |
-| Derived conditions                  | `deriveConditions`, three impairment stages                           | No Dashii                                       | none named                                     |
-| Questions to other players          | `ctx.ask`; blocks publish unless forced                               | Ravenkeeper, Al-Hadikhia                        | many                                           |
-| Malfunction log                     | `ctx.malfunction`, `adjust_malfunctions`                              | Mathematician, Recluse                          | none named                                     |
-| Night order                         | numeric positions with gaps                                           | all                                             | all                                            |
-| Being chosen by an ability          | `onChosen`                                                            | Goon                                            | none named                                     |
+| Mechanic                            | Primitive                                                                    | Current roles                                   | Future characters                              |
+| ----------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
+| Character change on any player      | `ctx.changeCharacter`                                                        | Scarlet Woman, Farmer, Huntsman and Damsel, Imp | Pit-Hag, Barber, Hatter, Engineer              |
+| Alignment change                    | `ctx.changeAlignment`                                                        | Goon, Mezepheles                                | Cult Leader                                    |
+| Gained, hidden and moving abilities | `ctx.grant`, `ctx.move`, `shownAs`                                           | Philosopher, Cannibal, Lil' Monsta              | Boffin                                         |
+| Bare information                    | `ctx.inform` typed answers, `say` words; bare when masked                    | Cannibal                                        | none named                                     |
+| Believed-only ability               | `perceivedOnly`, `believes`                                                  | Drunk, Marionette, Cannibal's false eat         | Lunatic                                        |
+| Abilities with no player holder     | holder `storyteller` or `game`; Loric fixed at setup                         | Damsel's leftover guess                         | Fabled, Loric                                  |
+| Travellers                          | `add_traveller`, `exile_traveller`, public character, resident counts        | none                                            | all Travellers                                 |
+| Full registration                   | `registersAs` returns character, type, alignment, alive                      | Recluse                                         | Spy, Zombuul                                   |
+| Setup rules as data                 | `setupRules`, `believes`: counts, Demon count, neighbours, bluffs, stand-ins | Baron, Balloonist, Godfather, Huntsman, Drunk   | Atheist, Legion, Riot, Kazali, Lunatic, Hermit |
+| Evil information                    | evil-info step, `settings.evilInfoPolicy`, `modifyEvilInfo`                  | Marionette, Lil' Monsta                         | Magician, Poppy Grower                         |
+| Day events with hooks               | `onDayEvent`: nomination, vote, execution (at dusk), exile, statement        | Cannibal, Mastermind, Mayor                     | Princess, Vizier, Riot, Goblin                 |
+| Game end                            | `checkGameEnd`, `suggestGameEnd`, `suppressGameEnd`, confirmation            | Mayor, Mastermind, Damsel                       | Saint, Evil Twin, Vortox, Heretic              |
+| Information transform               | `transformInfo` over every result                                            | none                                            | Vortox                                         |
+| Visibility grants                   | `visibility`                                                                 | none                                            | Spy, Widow                                     |
+| Madness                             | `mad` condition, `record_broke_madness`                                      | none                                            | Cerenovus, Harpy, Mutant                       |
+| Kill interception and redirect      | `interceptKill` by `interceptPriority`, re-entering once                     | Sailor, Innkeeper, Tea Lady, Fool, Mayor        | Monk, Soldier                                  |
+| Death and execution triggers        | `onDeath`, `onDayEvent`                                                      | Scarlet Woman, Ravenkeeper, Farmer, Grandmother | many                                           |
+| Derived conditions                  | `deriveConditions`, three impairment stages                                  | No Dashii                                       | none named                                     |
+| Questions to other players          | `ctx.ask`; blocks publish unless forced                                      | Ravenkeeper, Al-Hadikhia                        | many                                           |
+| Malfunction log                     | `ctx.malfunction`, `adjust_malfunctions`                                     | Mathematician, Recluse                          | none named                                     |
+| Night order                         | numeric positions with gaps                                                  | all                                             | all                                            |
+| Being chosen by an ability          | `onChosen`                                                                   | Goon                                            | none named                                     |
 
 ## Primitives added by the per-character pass
 
@@ -313,7 +313,8 @@ All are fixed at setup and held by the Storyteller.
 Characters made for this app, not official ones. They are on the default script like any other role, and marked
 `homebrew`, which is how an exported script spells them out in full for other Clocktower tools.
 
-| Character  | Type     | Built | Acts             | Needs                                                                                 |
-| ---------- | -------- | ----- | ---------------- | ------------------------------------------------------------------------------------- |
-| Inquisitor | Outsider | yes   | Nomination, once | day action, `registers` (alignment), as the Golem                                     |
-| Witch King | Demon    | yes   | Each night\*     | picker `modes`; conditions, day action: the Witch's curse, on nominees; `attemptKill` |
+| Character  | Type     | Built | Acts                   | Needs                                                                                                      |
+| ---------- | -------- | ----- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Inquisitor | Outsider | yes   | Nomination, once       | day action, `registers` (alignment), as the Golem                                                          |
+| Witch King | Demon    | yes   | Each night\*           | picker `modes`; conditions, day action: the Witch's curse, on nominees; `attemptKill`                      |
+| White Hart | Outsider | yes   | First night, any guess | `setupRules.standsIn` for the Damsel, `believedMeets`; day action; jinxes with the Huntsman and Marionette |

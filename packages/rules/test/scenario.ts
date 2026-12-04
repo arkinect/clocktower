@@ -21,6 +21,8 @@ export interface SceneOptions {
   /** Setup fields, by role: { fortune_teller: { herring: 'bo' } }. */
   fields?: Record<string, Record<string, string>>;
   extra?: string[];
+  /** Roles taken off the script: `['white_hart']` for the official Huntsman and Damsel. */
+  without?: string[];
   evilInfoPolicy?: 'house' | 'official' | 'teensyville';
 }
 
@@ -35,7 +37,10 @@ export class Scene {
   constructor(chars: Record<string, string>, o: SceneOptions = {}) {
     const names = Object.keys(chars);
     const cast = Object.values(chars).map(toRole);
-    const script = [...new Set([...defaultScript(), ...PLAIN_SCRIPT, ...cast, ...(o.extra ?? []).map(toRole)])];
+    const without = (o.without ?? []).map(toRole);
+    const script = [...new Set([...defaultScript(), ...PLAIN_SCRIPT, ...cast, ...(o.extra ?? []).map(toRole)])].filter(
+      (r) => !without.includes(r),
+    );
     this.g = seated(names, script);
     this.names = names;
     this.ids = names.map(pid);

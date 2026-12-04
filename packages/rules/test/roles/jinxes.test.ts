@@ -6,7 +6,7 @@ import { pid } from '../helpers/game';
 describe('the jinx list', () => {
   it('every jinx is between two different registered roles, once, with its text and source', () => {
     const ids = new Set(allRoles().map((r) => r.id as string));
-    expect(allJinxes()).toHaveLength(14);
+    expect(allJinxes()).toHaveLength(16);
     for (const j of allJinxes()) {
       expect(ids.has(j.a) && ids.has(j.b)).toBe(true);
       expect(j.text.length).toBeGreaterThan(20);
@@ -16,9 +16,9 @@ describe('the jinx list', () => {
     const pairs = allJinxes().map((j) => [j.a, j.b].sort().join('+'));
     expect(new Set(pairs).size).toBe(pairs.length);
   });
-  it('a new game has all 57 roles on the script', () => {
-    expect(defaultScript()).toHaveLength(57);
-    expect(allRoles().filter((r) => !r.id.startsWith('t-'))).toHaveLength(57);
+  it('a new game has all 58 roles on the script', () => {
+    expect(defaultScript()).toHaveLength(58);
+    expect(allRoles().filter((r) => !r.id.startsWith('t-'))).toHaveLength(58);
     expect(createGame('x', 0).script).toEqual(defaultScript());
   });
 });

@@ -194,8 +194,15 @@ export interface SetupRules {
    * every other one (a choice that depends on them all).
    */
   late?: boolean | 'last';
-  /** Characters that must be in play with this one. */
+  /**
+   * Characters that must be in play with this one. One that another character on the script stands in for (see
+   * `standsIn`) means that one instead.
+   */
   requires?: readonly RoleId[];
+  /** A player who only thinks they are a required character (the Drunk, the Marionette) meets the requirement. */
+  believedMeets?: boolean;
+  /** On a script with this character, it takes this one's place: a character that requires that one needs this. */
+  standsIn?: RoleId;
   /** Characters a suggested distribution never pairs with this one. */
   excludes?: readonly RoleId[];
   /** This character must neighbour a character of this type. */
