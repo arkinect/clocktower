@@ -25,7 +25,10 @@ describe('Innkeeper', () => {
       .start()
       .nextNight()
       .submit({ ann: ['bo', 'di'] });
-    s.decide('innkeeper', 'di').dawn().dusk().submit({ ann: ['di', 'ed'], cy: ['bo'] });
+    s.decide('innkeeper', 'di')
+      .dawn()
+      .dusk()
+      .submit({ ann: ['di', 'ed'], cy: ['bo'] });
     s.decide('innkeeper', 'ed').dawn();
     expect(s.alive('bo')).toBe(false);
   });

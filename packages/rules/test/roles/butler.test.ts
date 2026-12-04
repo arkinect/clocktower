@@ -14,7 +14,11 @@ describe('Butler', () => {
     expect(s.g.grimoire().dayNotices).toContain('ann (Butler) may only vote if bo votes.');
   });
   it('a master lasts until dusk, and the next night chooses afresh', () => {
-    const s = scene(cast).start().submit({ ann: ['bo'] }).dawn().dusk();
+    const s = scene(cast)
+      .start()
+      .submit({ ann: ['bo'] })
+      .dawn()
+      .dusk();
     expect(s.g.grimoire().dayNotices).toEqual([]);
     s.submit({ ann: ['di'] }).dawn();
     expect(s.g.grimoire().dayNotices).toEqual(['ann (Butler) may only vote if di votes.']);
@@ -27,9 +31,15 @@ describe('Butler', () => {
     expect(s.g.grimoire().dayNotices).toEqual([]);
   });
   it("the night's record says the choice had no effect only when impaired", () => {
-    const sober = scene(cast).start().submit({ ann: ['bo'] }).review();
+    const sober = scene(cast)
+      .start()
+      .submit({ ann: ['bo'] })
+      .review();
     expect(row(sober, 'ann', 'butler')?.outcome).toBe('master: bo');
-    const poisoned = scene({ ...cast, bo: 'poisoner' }).start().submit({ ann: ['bo'], bo: ['ann'] }).review();
+    const poisoned = scene({ ...cast, bo: 'poisoner' })
+      .start()
+      .submit({ ann: ['bo'], bo: ['ann'] })
+      .review();
     expect(row(poisoned, 'ann', 'butler')?.outcome).toBe('master: bo (no effect, impaired)');
   });
 });

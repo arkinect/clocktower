@@ -81,7 +81,12 @@ describe('Cannibal eats', () => {
     s.execute('di').dusk();
     expect(gained(s).map((a) => [a.roleId, a.perceivedOnly])).toEqual([['empath', false]]);
     // A real Empath, then an evil meal shown as the Empath.
-    const back = day1({ ...cast, gu: 't1' }).execute('di').dusk().submit({}).dawn().execute('cy');
+    const back = day1({ ...cast, gu: 't1' })
+      .execute('di')
+      .dusk()
+      .submit({})
+      .dawn()
+      .execute('cy');
     back.act('cannibal', 'fake_eat', ['empath']);
     back.dusk();
     expect(gained(back).map((a) => [a.roleId, a.perceivedOnly])).toEqual([['empath', true]]);

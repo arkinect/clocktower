@@ -66,8 +66,13 @@ describe('Goon', () => {
       .start()
       .submit({ ann: ['goon'], di: ['bo'] })
       .review();
-    expect(s.res.malfunctions).toContainEqual(expect.objectContaining({ playerId: pid('bo'), detail: 'Goon had no effect' }));
-    const sober = scene(cast).start().submit({ bo: ['ann'] }).dawn();
+    expect(s.res.malfunctions).toContainEqual(
+      expect.objectContaining({ playerId: pid('bo'), detail: 'Goon had no effect' }),
+    );
+    const sober = scene(cast)
+      .start()
+      .submit({ bo: ['ann'] })
+      .dawn();
     expect(sober.impaired('bo')).toBe(true);
     sober.dusk();
     expect(sober.impaired('bo')).toBe(false);

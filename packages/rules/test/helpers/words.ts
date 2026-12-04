@@ -30,7 +30,8 @@ export const quietPrompts = (s: GameState, phone = false) =>
 export function blanks(x: unknown, quiet = false, path = '', out: string[] = []): string[] {
   if (typeof x === 'string') {
     const key = path.slice(path.lastIndexOf('.') + 1).replace(/\[\d+\]$/, '');
-    if (!x.trim() && !MAY_BE_EMPTY.has(key) && !(quiet && key === 'prompt') && !EMPTY_AT.some((r) => r.test(path))) out.push(path);
+    if (!x.trim() && !MAY_BE_EMPTY.has(key) && !(quiet && key === 'prompt') && !EMPTY_AT.some((r) => r.test(path)))
+      out.push(path);
     // A decision's key is an id, not words.
     else if (LOST.test(x) && !path.includes('.key.')) out.push(`${path} (${x.slice(0, 60)})`);
   } else if (x instanceof Map) {
@@ -47,7 +48,8 @@ export function blanks(x: unknown, quiet = false, path = '', out: string[] = [])
     // A field of options names each one in words, not by its id (a role made up in a test may not).
     const f = x as { kind?: unknown; options?: unknown; labels?: Record<string, unknown> };
     if (!quiet && f.kind === 'option' && Array.isArray(f.options)) {
-      for (const id of f.options) if (typeof id === 'string' && typeof f.labels?.[id] !== 'string') out.push(`${path}.labels.${id}`);
+      for (const id of f.options)
+        if (typeof id === 'string' && typeof f.labels?.[id] !== 'string') out.push(`${path}.labels.${id}`);
     }
     for (const [k, v] of Object.entries(x)) if (!(bare && k === 'description')) blanks(v, quiet, `${path}.${k}`, out);
   }

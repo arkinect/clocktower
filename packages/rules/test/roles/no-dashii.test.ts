@@ -11,13 +11,15 @@ describe('No Dashii', () => {
     expect(poisoned()).toEqual(['bo', 'fi']);
   });
   it("the night's record names the poison, on a neighbour who does not wake too", () => {
-    const s = scene({ ...cast, fi: 'virgin' }).start().dawn();
+    const s = scene({ ...cast, fi: 'virgin' })
+      .start()
+      .dawn();
     const record = s.state.events.find((e) => e.kind === 'night_record');
     const row = record?.kind === 'night_record' ? record.rows.find((r) => r.name === 'fi') : undefined;
     expect(row).toMatchObject({ impaired: true, actions: [] });
     expect(row?.causes.join(' ')).toMatch(/No Dashii/);
   });
-  it('a Scarlet Woman who becomes the No Dashii tonight poisons her neighbours in that night\'s record', () => {
+  it("a Scarlet Woman who becomes the No Dashii tonight poisons her neighbours in that night's record", () => {
     const s = scene({ ann: 'mayor', bo: 'scarlet_woman', cy: 'virgin', di: 'no_dashii', ed: 'empath', fi: 'sailor' })
       .start()
       .dawn()

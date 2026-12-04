@@ -21,6 +21,10 @@ describe('Recluse', () => {
       .review();
     s.answer('ann', ['bo']);
     expect(s.truth('ann')).toEqual(['bo is the Recluse.']);
+    // The truth first, then every Minion and Demon on the script.
+    const options = s.decision('registration').options;
+    expect(options[0]).toEqual({ id: 'truthful', label: 'Truthfully (Recluse)' });
+    expect(options.map((o) => o.id)).toEqual(expect.arrayContaining(['poisoner', 'scarlet_woman', 'imp']));
     s.decide('registration', 'imp');
     expect(s.truth('ann')).toEqual(['bo is the Imp.']);
     expect(s.res.malfunctions.map((m) => m.cause)).toContain('recluse');

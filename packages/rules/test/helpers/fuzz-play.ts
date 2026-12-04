@@ -7,7 +7,12 @@ import { fuzzGame } from './fuzz';
 import type { TestGame } from './game';
 import { assertHidden } from './hidden';
 
-export function play(seed: number, steps: number, script: readonly RoleId[], check: (g: TestGame) => void = () => undefined) {
+export function play(
+  seed: number,
+  steps: number,
+  script: readonly RoleId[],
+  check: (g: TestGame) => void = () => undefined,
+) {
   let n = 0;
   const { game } = fuzzGame(seed, steps, script, (g) => {
     if (++n % 11 === 0) assertHidden(g);

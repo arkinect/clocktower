@@ -96,9 +96,16 @@ describe('Flowergirl', () => {
       .review();
     expect(s.decision('flowergirl_voted').description).toBe('Not recorded during the day. Dead Demons count: cy.');
     // Two dead Demons, both named.
-    const two = scene({ ...cast, ann: 'philosopher' }).start().dawn().kill('cy');
+    const two = scene({ ...cast, ann: 'philosopher' })
+      .start()
+      .dawn()
+      .kill('cy');
     two.g.st({ type: 'assign_character', playerId: pid('di') as never, roleId: 'imp' as never });
-    two.kill('di').dusk().submit({ ann: ['flowergirl'] }).review();
+    two
+      .kill('di')
+      .dusk()
+      .submit({ ann: ['flowergirl'] })
+      .review();
     expect(two.decision('flowergirl_voted').description).toBe(
       'Not recorded during the day. Dead Demons count: cy, di.',
     );
