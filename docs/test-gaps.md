@@ -31,11 +31,11 @@ random games. It did not look for missing tests. That is this job.
 
 Measured 4 Dec, at the end of the work (the table at the start of it is in git history):
 
-| Package  | Tests | Lines                   | Branches          | Mutation score                                                                                            |
-| -------- | ----- | ----------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
-| `rules`  | 1,054 | 99.93% (5 left, listed) | 97.56% (104 left) | second pass: `jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3%; `views` 57.8% before its tests |
-| `server` | 147   | 100%                    | 98.52%            | 93.2% (3 Dec, late)                                                                                       |
-| `web`    | 349   | 99.96%                  | 92.1%             | 94.0% over the files under step 5 (4 Dec)                                                                 |
+| Package  | Tests | Lines | Branches         | Mutation score                                                                                            |
+| -------- | ----- | ----- | ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `rules`  | 1,056 | 100%  | 97.6% (104 left) | second pass: `jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3%; `views` 57.8% before its tests |
+| `server` | 147   | 100%  | 98.52%           | 93.2% (3 Dec, late)                                                                                       |
+| `web`    | 350   | 100%  | 92.1%            | 94.0% over the files under step 5 (4 Dec)                                                                 |
 
 Every survivor of the last run in each place has a test or a row under
 [Survivors that are left](#survivors-that-are-left). `npm test` passes ten times in a row in 119 to 134 seconds on the
@@ -197,17 +197,11 @@ apply: the ability of someone else, the wrong night, the dead holder, the drunk 
 
 ### Lines no test runs
 
-Measured 4 Dec, at the end: `rules` runs 99.93% of its lines (8,233 of 8,238) and 97.56% of its branches. The five
-lines no test runs, each with why:
-
-| File                           | Lines   | Why                                                                                                        |
-| ------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `rules/src/roles/godfather.ts` | 67      | Guards what can't happen: the options leave out -1 when no Outsider can go, and commands check them first. |
-| `rules/src/roles/moonchild.ts` | 108-110 | Guards what can't happen: the Moonchild wakes only once a target is recorded.                              |
-| `rules/src/setup/deal.ts`      | 154     | Guards what can't happen: every setup choice of a shipped character has at least one option.               |
-
-The 104 branches no test takes are not listed one by one. Stryker's mutants of conditions, `?.` and `??` cover the
-same ground, and every one of those that survived either pass has a row under
+None, since 4 Dec. The last five (`roles/godfather.ts:67`, `roles/moonchild.ts:108-110`, `setup/deal.ts:154`, each a
+guard no current game reaches) are tested by calling them directly, or with a character made up in the test. Every
+package is held to 100% of lines, in CI too (owner, 4 Dec): a new line no test runs fails the build, so untested lines
+do not pile up again. The 104 branches no test takes in `rules` are not listed one by one. Stryker's mutants of
+conditions, `?.` and `??` cover the same ground, and every one of those that survived has a row under
 [Survivors that are left](#survivors-that-are-left).
 
 ### Random games
@@ -341,8 +335,8 @@ Its reports run against the tests as they were when it started, so re-check a su
 
 - `npm test` ten times in a row: all passed (1,054 + 147 + 349 tests), 119 to 134 seconds each.
 - Coverage: `rules` 99.93% of lines, 97.56% of branches; `server` 100% and 98.52%, the same on five runs; `web` 99.96%
-  and 92.1%. No file under 96% of lines. Floors raised to just under: `rules` 99.9 / 97.5, `server` 99.9 / 98, `web`
-  99.9 / 92.
+  and 92.1%. Then the last 7 lines no test ran (5 in `rules`, 2 in `web`) got tests: every package now runs 100% of its
+  lines, and the floors are 100% of lines in all three (owner, 4 Dec), with branches at `rules` 97.5, `server` 98, `web` 92.
 - `typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` pass. Browser tests: 6
   passed. (Run in the Playwright image `v1.65.0-noble` with Node 22, the version `better-sqlite3` is built for.)
 
@@ -1115,8 +1109,8 @@ each `vitest.config.ts` (`vite.config.ts` in web) to just under what is reached,
 - [x] A nightly-sized run passes from a seed not used before: `FUZZ_GAMES=2000 FUZZ_SEED=<new> npm test`.
       Done 3 Dec, seed 20261203: 2,000 autoplay and 2,000 fuzzed games, all passed (13 minutes).
 
-All ticked 4 Dec, with the figures in [Where it stands](#where-it-stands). For `rules`, the lines no test runs are
-listed; its branches are not listed one by one (see [Lines no test runs](#lines-no-test-runs)). The 20 tests read again
+All ticked 4 Dec, with the figures in [Where it stands](#where-it-stands). Every line of every package is run by a test;
+the branches of `rules` are not listed one by one (see [Lines no test runs](#lines-no-test-runs)). The 20 tests read again
 at the end were sampled from the diff since the start; none repeats another or could pass with the code broken.
 
 - [x] `npm run typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` and the browser

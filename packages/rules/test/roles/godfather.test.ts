@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findRole, resolveNight, type GameStateT } from '../../src';
+import { Run } from '../../src/night/run';
 import { clone } from '../../src/util/clone';
 import { scene, type Scene } from '../scenario';
 import { pid } from '../helpers/game';
@@ -111,6 +112,13 @@ describe('Godfather', () => {
     const offered = (x: typeof s) => x.g.grimoire().setup.fields.find((f) => f.field === 'outsiders')?.options;
     expect(offered(s)?.map((o) => o.id)).toEqual(['+1']);
     expect(s.g.rejected(pid('st'), field)).toBe('That choice is not legal.');
+    // The choice's own check says why, should anything ask it directly.
+    const run = new Run({ world: clone(s.state) as GameStateT, moment: { kind: 'night', n: 0 }, seed: 1, now: 0 });
+    const check = findRole('godfather')?.setupFields?.find((f) => f.field === 'outsiders');
+    expect(check?.validate?.(run.reader, '-1')).toBe(
+      'There are no Outsiders to remove (after the other setup modifiers), so only +1 is possible.',
+    );
+    expect(check?.validate?.(run.reader, '+1')).toBeNull();
     const six = scene({ ...cast, bo: 't1', di: 't3', fi: 't4' });
     expect(offered(six)?.map((o) => o.id)).toEqual(['+1', '-1']);
     six.g.st({ ...field, abilityId: six.ability('godfather') });
