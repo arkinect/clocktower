@@ -193,10 +193,7 @@ describe('type counts', () => {
 
 describe('the checklist', () => {
   it('a Huntsman without the Damsel blocks night 0, and the Damsel clears it', () => {
-    const s = scene(
-      { ann: 'huntsman', bo: 'imp', cy: 'empath', di: 'butler', ed: 'sailor' },
-      { without: ['white_hart'] },
-    );
+    const s = scene({ ann: 'huntsman', bo: 'imp', cy: 'empath', di: 'butler', ed: 'sailor' });
     expect(s.g.tryAs(ST, { type: 'begin_first_night', force: false }).ok).toBe(false);
     s.g.st({ type: 'assign_character', playerId: as('di'), roleId: chosen('damsel') });
     expect(
@@ -214,9 +211,9 @@ describe('the checklist', () => {
 
   it('Jinx (Marionette & Huntsman): blocks until the Damsel is in play, and only for that belief', () => {
     const chars = { ann: 'imp', bo: 'marionette', cy: 'empath', di: 'butler', ed: 'sailor', fi: 'clockmaker' };
-    const none = scene(chars, { believed: { bo: 'seamstress' }, without: ['white_hart'] });
+    const none = scene(chars, { believed: { bo: 'seamstress' } });
     expect(setupChecklist(none.state).some((c) => c.id.startsWith('jinx:'))).toBe(false);
-    const s = scene(chars, { believed: { bo: 'huntsman' }, without: ['white_hart'] });
+    const s = scene(chars, { believed: { bo: 'huntsman' } });
     const item = () => setupChecklist(s.state).find((c) => c.id === 'jinx:marionette:huntsman');
     expect(item()).toMatchObject({ done: false, blocking: true });
     expect(item()?.label).toMatch(/^Jinx \(Marionette & Huntsman\): /);

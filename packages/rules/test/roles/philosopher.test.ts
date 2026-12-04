@@ -246,10 +246,7 @@ describe('start information', () => {
   });
 
   it('the Huntsman Damsel turned Clockmaker learns the distance that night, once', () => {
-    const s = scene(
-      { ann: 'huntsman', bo: 'imp', cy: 'poisoner', di: 'damsel', ed: 'empath', fi: 'butler' },
-      { without: ['white_hart'] },
-    ).start();
+    const s = scene({ ann: 'huntsman', bo: 'imp', cy: 'poisoner', di: 'damsel', ed: 'empath', fi: 'butler' }).start();
     s.submit({ ann: [] })
       .nextNight()
       .submit({ ann: ['di'] })
@@ -261,19 +258,13 @@ describe('start information', () => {
   });
 
   it('the Damsel turned Grandmother gets the information that night', () => {
-    const s = scene(
-      { ann: 'huntsman', bo: 'imp', cy: 'poisoner', di: 'damsel', ed: 'empath', fi: 'butler' },
-      { without: ['white_hart'] },
-    ).start();
+    const s = scene({ ann: 'huntsman', bo: 'imp', cy: 'poisoner', di: 'damsel', ed: 'empath', fi: 'butler' }).start();
     s.submit({ ann: ['di'] }).decide('huntsman_new_role', 'grandmother');
     expect(result(s, 'di', 'grandmother')).toBeDefined();
   });
 
   it('a Damsel turned Townsfolk does not act that night', () => {
-    const s = scene(
-      { ann: 'huntsman', bo: 'imp', cy: 'poisoner', di: 'damsel', ed: 't1', fi: 'butler' },
-      { without: ['white_hart'] },
-    ).start();
+    const s = scene({ ann: 'huntsman', bo: 'imp', cy: 'poisoner', di: 'damsel', ed: 't1', fi: 'butler' }).start();
     s.submit({ ann: ['di'] }).decide('huntsman_new_role', 'empath');
     expect(s.res.questions).toEqual([]);
     expect(result(s, 'di', 'empath')).toBeUndefined();

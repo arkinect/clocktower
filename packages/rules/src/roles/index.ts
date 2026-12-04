@@ -121,4 +121,5 @@ const SHEET = [
   witchKing,
 ];
 
-for (const role of SHEET) registerRole(role, { onDefaultScript: true });
+// Homebrew roles are registered but left off the default script: a Storyteller adds them by hand.
+for (const role of SHEET) registerRole(role, { onDefaultScript: !role.homebrew });

@@ -64,7 +64,7 @@ describe('Damsel', () => {
     expect(s.winners()).not.toContain('evil');
   });
   it('the guess outlives the character, but is not asked while nobody is the Damsel', () => {
-    const s = scene({ ...cast, di: 'huntsman' }, { without: ['white_hart'] })
+    const s = scene({ ...cast, di: 'huntsman' })
       .start()
       .submit({ di: ['ann'] })
       .decide('huntsman_new_role', 'empath');

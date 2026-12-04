@@ -10,7 +10,7 @@ describe('who can be chosen', () => {
   it('pickers of the living leave out a player dead at the start of the night, and refuse them', () => {
     for (const role of ['sailor', 'devils_advocate', 'huntsman']) {
       const chars = { ann: role, bo: 'imp', cy: 'poisoner', di: 'empath', ed: 'butler', fi: 'damsel', gus: 'virgin' };
-      const s = scene(chars, { without: ['white_hart'] }).start();
+      const s = scene(chars).start();
       s.submit({ ann: role === 'huntsman' ? [] : ['ed'] })
         .dawn()
         .kill('di')

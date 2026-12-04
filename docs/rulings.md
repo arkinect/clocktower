@@ -227,11 +227,12 @@ character its own alignment. (Owner, 4 Dec.)
 
 ## The White Hart stands in for the Damsel
 
-The White Hart (homebrew, spec in `white-hart.md`) is on the default script, as every role is, so that script has both
-it and the Damsel. On any script with the White Hart, it takes the Damsel's place for the Huntsman: the Huntsman needs
-the White Hart in play, may choose a dead player, and changes the White Hart, not the Damsel. A Damsel can still be in
-play alone, but not with the White Hart. For the official Huntsman and Damsel, take the White Hart off the script.
+The White Hart is homebrew, so it is not on the default script. On a script with it, the Huntsman needs the White Hart
+or the Damsel in play (a suggested setup adds the White Hart, in an Outsider's seat), may choose a dead player, and
+changes whichever of the two it finds. The White Hart and the Damsel are never in play together.
 
-A player who only thinks they are the Huntsman (the Drunk, the Marionette) brings the White Hart, and meets the White
-Hart's own need for a Huntsman. The Day tab records any Minion's guess, right or wrong, alive or dead: a wrong one, or a
-right one while the White Hart is drunk or poisoned, spends the Minions' one guess. Tests: `roles/white-hart.test.ts`.
+A real White Hart needs a real Huntsman, so the good team always has a way to make it safe. A player who only thinks
+they are the Huntsman (the Drunk, the Marionette) brings nothing: not the White Hart, and on this script not the
+Damsel either. A Marionette who thinks they are the White Hart needs no Huntsman. Guesses are recorded as the Damsel's
+are: only a right one, which wins whether the White Hart is alive or dead, unless it is drunk or poisoned. Tests:
+`roles/white-hart.test.ts`.

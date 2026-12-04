@@ -1,8 +1,7 @@
-// Homebrew: not an official character. The Damsel, still guessable once dead, and always with the Huntsman. The spec
-// is docs/white-hart.md; how the Huntsman treats it is the jinx in jinxes/huntsman-white-hart.ts.
-import { roleId, type PlayerId } from '@ct/protocol';
+// Homebrew: not an official character. The Damsel, still guessable once dead, and always with the Huntsman. How the
+// Huntsman treats it is the jinx in jinxes/huntsman-white-hart.ts.
+import { roleId } from '@ct/protocol';
 import { defineRole } from '../abilities/define';
-import type { AbilityCtx } from '../night/context';
 
 const WHITE_HART = roleId('white_hart');
 const DAMSEL = roleId('damsel');
@@ -10,36 +9,9 @@ const HUNTSMAN = roleId('huntsman');
 
 interface State {
   result: string | null;
-  /** The day a guess was recorded: until it ends, a second Use takes it back. */
+  /** The day a right guess was confirmed: until it ends, a second Use takes it back. */
   day?: number | null;
-  /** Whether that guess won. */
-  won?: boolean;
-  /** Who guessed whom, as recorded. */
-  guess?: [PlayerId, PlayerId] | null;
 }
-
-/**
- * A Minion's public guess, alive or dead, at a White Hart alive or dead. Only the first counts: a wrong one, or a right
- * one while the White Hart is drunk or poisoned, spends it. Anyone else's guess is a bluff and spends nothing.
- */
-function guess(ctx: AbilityCtx<State>, guesser: PlayerId, guessed: PlayerId) {
-  ctx.markUsed();
-  let summary: string;
-  let won = false;
-  if (ctx.character(guessed) !== WHITE_HART)
-    summary = `${ctx.name(guessed)} is not the White Hart: the guess is used up.`;
-  else if (ctx.isImpaired(guessed))
-    summary = 'The White Hart is drunk or poisoned: the guess has no effect and is used up.';
-  else {
-    won = true;
-    summary = `${ctx.name(guesser)} guessed the White Hart: the good team loses.`;
-    ctx.suggestGameEnd('white_hart', 'evil', summary);
-  }
-  ctx.setState({ result: summary, day: ctx.n, won, guess: [guesser, guessed] });
-  return { summary, effective: won };
-}
-
-const spent = (ctx: AbilityCtx<State>) => ctx.peers.some((a) => a.used);
 
 export const whiteHart = defineRole<State>({
   id: WHITE_HART,
@@ -58,11 +30,12 @@ export const whiteHart = defineRole<State>({
   },
   abilityText:
     'All Minions know a White Hart is in play. If a Minion publicly guesses you (once), even if you are dead, your team loses. [+the Huntsman]',
-  reminder: 'If a Minion publicly guesses, record it on the Day tab, right or wrong, even if the White Hart is dead.',
+  reminder:
+    'If a Minion publicly guesses the White Hart correctly, even if it is dead, record it on the Day tab. A wrong guess needs nothing.',
   flags: { oncePerGame: 'auto' },
-  initialState: () => ({ result: null, day: null, won: false, guess: null }),
+  initialState: () => ({ result: null, day: null }),
   night: { first: 120 },
-  setupRules: { requires: [HUNTSMAN], believedMeets: true, standsIn: DAMSEL, excludes: [DAMSEL] },
+  setupRules: { requires: [HUNTSMAN], standsIn: DAMSEL, excludes: [DAMSEL] },
   ability: {
     briefing(ctx) {
       if (ctx.believed || ctx.ability.holder.kind !== 'player') return;
@@ -96,38 +69,50 @@ export const whiteHart = defineRole<State>({
     },
     dayActions(ctx) {
       const today = ctx.ability.used && ctx.state.day === ctx.n;
-      if (!ctx.firstPeer || (spent(ctx) && !today)) return [];
-      // With nobody the White Hart (the Huntsman changed them, or only a Marionette thinks it), a guess does nothing.
-      // A guess recorded today still shows, so it can be taken back.
+      if (!ctx.firstPeer || (ctx.peers.some((a) => a.used) && !today)) return [];
+      // With nobody the White Hart (the Huntsman changed them, or only a Marionette thinks it), a guess does nothing,
+      // so there is nothing to ask. A guess recorded today still shows, so it can be taken back.
       if (!today && !ctx.seated.some((id) => ctx.character(id) === WHITE_HART)) return [];
       return [
         {
           action: 'guess',
           title: ctx.ability.holder.kind === 'player' ? `White Hart (${ctx.name(ctx.holder)})` : 'White Hart',
-          prompt: 'Did a Minion publicly guess who the White Hart is? Only a Minion, alive or dead, can.',
+          prompt: 'Did a Minion publicly guess the White Hart correctly, alive or dead?',
           order: 50,
+          emptyLabel: 'No',
           clearable: true,
-          recorded: today ? (ctx.state.guess ?? null) : null,
-          fields: [
-            { kind: 'player', label: 'Guesser', options: ctx.minions },
-            { kind: 'player', label: 'Guessed', options: ctx.seated },
-          ],
+          recorded: today ? ['yes'] : null,
+          fields: [{ kind: 'option', label: 'Guessed', options: ['yes'], labels: { yes: 'Yes, correctly' } }],
         },
       ];
     },
+    // Only the first guess by a Minion counts, so a wrong one spends it. Anyone else's is a bluff.
     onClaim(ctx, { values: [guesser, guessed] }) {
-      if (!guesser || !guessed || !ctx.firstPeer || spent(ctx)) return;
-      if (ctx.typeOf(guesser) === 'minion') guess(ctx, guesser, guessed);
+      if (!guesser || !guessed || !ctx.firstPeer || ctx.peers.some((a) => a.used)) return;
+      if (ctx.typeOf(guesser) !== 'minion') return;
+      if (ctx.character(guessed) === WHITE_HART)
+        ctx.role(WHITE_HART).ability.applyDayAction?.(ctx, 'guess', ['yes'], 'none');
+      else ctx.markUsed();
     },
-    applyDayAction(ctx, _action, [guesser, guessed]) {
-      if (!guesser || !guessed) {
+    // Only a right guess is recorded. A wrong one changes nothing, so the Day tab has nothing to say about it. Unlike the
+    // Damsel's, it wins whether the White Hart is alive or dead.
+    applyDayAction(ctx, _action, values) {
+      if (!values.length) {
         if (ctx.state.day !== ctx.n) return { summary: 'Nothing to take back.', effective: false };
         ctx.markUsed(false);
-        if (ctx.state.won) ctx.suppressGameEnd('white_hart');
-        ctx.setState({ result: null, day: null, won: false, guess: null });
-        return { summary: 'Taken back: no Minion guessed.', effective: true };
+        ctx.setState({ result: null, day: null });
+        ctx.suppressGameEnd('white_hart');
+        return { summary: 'Taken back: no Minion guessed the White Hart.', effective: true };
       }
-      return guess(ctx, guesser as PlayerId, guessed as PlayerId);
+      ctx.markUsed();
+      const harts = ctx.seated.filter((id) => ctx.character(id) === WHITE_HART);
+      const win = harts.some((id) => !ctx.isImpaired(id));
+      const summary = win
+        ? 'The White Hart was guessed: the good team loses.'
+        : 'The guess has no effect because the White Hart is drunk or poisoned.';
+      if (win) ctx.suggestGameEnd('white_hart', 'evil', summary);
+      ctx.setState({ result: summary, day: ctx.n });
+      return { summary, effective: win };
     },
     summary: (ctx) => (ctx.state.result ? [ctx.state.result] : []),
   },

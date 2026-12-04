@@ -1,6 +1,7 @@
-// The homebrew White Hart and its jinxes, as docs/white-hart.md sets them out (its acceptance tests among them).
+// The homebrew White Hart and its jinxes.
 import { describe, expect, it } from 'vitest';
 import { roleId } from '@ct/protocol';
+import { findRole } from '../../src';
 import { deal } from '../../src/setup/deal';
 import { setupChecklist, suggestDistribution } from '../../src/setup/rules';
 import { makeRng } from '../../src/util/rng';
@@ -15,6 +16,9 @@ const DAMSEL = roleId('damsel');
 const cast = { ann: 'white_hart', bo: 'm1', cy: 'imp', di: 'huntsman', ed: 't3', fi: 't1' };
 const item = (s: { state: Parameters<typeof setupChecklist>[0] }, id: string) =>
   setupChecklist(s.state).find((c) => c.id === id);
+const types = (roles: readonly (string | null)[]) =>
+  ['townsfolk', 'outsider', 'minion', 'demon'].map((t) => roles.filter((r) => r && findRole(r)?.type === t).length);
+const AUTO = { ann: 'imp', bo: 'm1', cy: 'huntsman', di: 't2', ed: 't3', flo: 't4', gus: 'white_hart' };
 const hartRow = (s: ReturnType<typeof scene>) => s.dayActions().find((d) => d.roleId === 'white_hart');
 
 describe('White Hart: setup', () => {
@@ -25,9 +29,16 @@ describe('White Hart: setup', () => {
     expect(s.g.view(pid('bo')).me.messages.find((m) => m.title === 'White Hart')?.kind).toBe('starting');
   });
 
-  it('nobody learns it when only a Marionette thinks they are the White Hart', () => {
-    const s = scene({ ...cast, ann: 'marionette' }, { believed: { ann: 'white_hart' } }).start();
+  it('a Marionette who thinks they are the White Hart: nobody is told or asked, and no Huntsman is needed', () => {
+    const s = scene(
+      { ...cast, ann: 'marionette', di: 't2' },
+      { believed: { ann: 'white_hart' }, extra: ['white_hart'] },
+    );
+    expect(setupChecklist(s.state).filter((c) => c.id.startsWith('requires:'))).toEqual([]);
+    s.start();
     expect(s.inbox('bo')).not.toContain('A White Hart is in play.');
+    s.dawn();
+    expect(hartRow(s)).toBeUndefined();
   });
 
   it('a Demon who becomes a Minion on the first day learns it, as a Minion would have', () => {
@@ -38,63 +49,41 @@ describe('White Hart: setup', () => {
     expect(s.inbox('ed')).not.toContain('A White Hart is in play.');
   });
 
-  it('stands in for the Damsel on its script: the Huntsman needs it instead', () => {
-    const s = scene({ ann: 'huntsman', bo: 'imp', cy: 'empath', di: 'butler', ed: 'sailor' });
-    expect(item(s, 'requires:huntsman:damsel')).toBeUndefined();
-    expect(item(s, 'requires:huntsman:white_hart')).toEqual({
-      id: 'requires:huntsman:white_hart',
-      label: 'Huntsman needs the White Hart in play',
+  it('on a script with it, the Huntsman needs the White Hart or the Damsel', () => {
+    const chars = { ann: 'huntsman', bo: 'imp', cy: 'empath', di: 'butler', ed: 'sailor' };
+    const s = scene(chars, { extra: ['white_hart'] });
+    expect(item(s, 'requires:huntsman:damsel')).toEqual({
+      id: 'requires:huntsman:damsel',
+      label: 'Huntsman needs the White Hart or the Damsel in play',
       done: false,
       blocking: true,
     });
     expect(s.g.tryAs(ST, { type: 'begin_first_night', force: false }).ok).toBe(false);
     s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: HART });
-    expect(item(s, 'requires:huntsman:white_hart')?.done).toBe(true);
+    expect(item(s, 'requires:huntsman:damsel')?.done).toBe(true);
+    s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: DAMSEL });
+    expect(item(s, 'requires:huntsman:damsel')?.done).toBe(true);
   });
 
-  it('with no Huntsman, needs one: a Drunk who thinks they are the Huntsman will do', () => {
-    const s = scene({ ann: 'white_hart', bo: 'imp', cy: 'empath', di: 'drunk', ed: 'sailor' });
-    expect(item(s, 'requires:white_hart:huntsman')).toMatchObject({
+  it('a real White Hart needs a real Huntsman, and someone who only thinks they are one brings nothing', () => {
+    const drunk = scene(
+      { ann: 'white_hart', bo: 'imp', cy: 'empath', di: 'drunk', ed: 'sailor' },
+      { believed: { di: 'huntsman' } },
+    );
+    expect(item(drunk, 'requires:white_hart:huntsman')).toMatchObject({
       label: 'White Hart needs the Huntsman in play',
       done: false,
       blocking: true,
     });
-    s.g.st({ type: 'set_believed', playerId: pid('di'), roleId: HUNTSMAN });
-    expect(item(s, 'requires:white_hart:huntsman')?.done).toBe(true);
-    expect(s.state.players.get(pid('di'))?.character).toBe('drunk');
-  });
-
-  it('Jinx (Huntsman & White Hart): a Drunk who thinks they are the Huntsman brings the White Hart', () => {
-    const chars = { ann: 'empath', bo: 'imp', cy: 'clockmaker', di: 'drunk', ed: 'sailor' };
-    const s = scene(chars, { believed: { di: 'huntsman' } });
-    const row = () => item(s, 'jinx:huntsman:white_hart');
-    expect(row()).toEqual({
-      id: 'jinx:huntsman:white_hart',
-      label: 'Jinx (Huntsman & White Hart): di thinks they are the Huntsman, so the White Hart must be in play',
-      done: false,
-      blocking: true,
-    });
-    s.g.st({ type: 'assign_character', playerId: pid('ann'), roleId: HART });
-    expect(row()?.done).toBe(true);
-    // Off a White Hart script the jinx asks nothing.
-    const off = scene(chars, { believed: { di: 'huntsman' }, without: ['white_hart'] });
-    expect(item(off, 'jinx:huntsman:white_hart')).toBeUndefined();
-  });
-
-  it('Jinx (Marionette & White Hart): the Marionette who thinks they are the Huntsman brings the White Hart', () => {
-    const chars = { ann: 'imp', bo: 'marionette', cy: 'empath', di: 'butler', ed: 'sailor', fi: 'clockmaker' };
-    const s = scene(chars, { believed: { bo: 'huntsman' } });
-    const row = () => item(s, 'jinx:marionette:white_hart');
-    expect(row()).toMatchObject({ done: false, blocking: true });
-    expect(row()?.label).toMatch(/^Jinx \(Marionette & White Hart\): /);
-    // Its own jinx asks, not the Damsel's, and not the Drunk's.
-    expect(item(s, 'jinx:marionette:huntsman')).toBeUndefined();
-    expect(item(s, 'jinx:huntsman:white_hart')).toBeUndefined();
-    s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: HART });
-    expect(row()?.done).toBe(true);
-    const off = scene(chars, { believed: { bo: 'huntsman' }, without: ['white_hart'] });
-    expect(item(off, 'jinx:marionette:white_hart')).toBeUndefined();
-    expect(item(off, 'jinx:marionette:huntsman')).toBeDefined();
+    // Not even the Marionette's official jinx asks for a Damsel: on this script only a real Huntsman brings one.
+    const chars = { ann: 'imp', bo: 'marionette', cy: 'empath', di: 'drunk', ed: 'sailor', fi: 'clockmaker' };
+    for (const believed of [
+      { bo: 'huntsman', di: 'seamstress' },
+      { bo: 'seamstress', di: 'huntsman' },
+    ]) {
+      const s = scene(chars, { believed, extra: ['white_hart'] });
+      expect(setupChecklist(s.state).filter((c) => !c.done && c.id !== 'bluffs')).toEqual([]);
+    }
   });
 
   it('cannot be in play with the Damsel', () => {
@@ -108,7 +97,7 @@ describe('White Hart: setup', () => {
     expect(item(scene(cast), 'white_hart:damsel')).toBeUndefined();
   });
 
-  it('a suggested distribution has the White Hart exactly when it has the Huntsman, in a seat of its type', () => {
+  it('a suggested distribution brings the Huntsman for the White Hart, and the White Hart into an Outsider seat', () => {
     const EIGHT = ['ann', 'bo', 'cy', 'di', 'ed', 'fi', 'gus', 'hal'];
     const script = [HUNTSMAN, ...TOWN.slice(0, 5), HART, DAMSEL, ...OUT.slice(0, 2), ...MINION, ...DEMON];
     const g = seated(EIGHT, script);
@@ -117,14 +106,17 @@ describe('White Hart: setup', () => {
       const d = suggestDistribution(g.state, makeRng(seed));
       if ('error' in d) throw new Error(d.error);
       const roles = Object.values(d);
-      expect(roles.includes(HUNTSMAN), `seed ${seed}`).toBe(roles.includes(HART));
+      if (roles.includes(HART)) expect(roles, `seed ${seed}`).toContain(HUNTSMAN);
+      if (roles.includes(HUNTSMAN)) expect(roles.includes(HART) || roles.includes(DAMSEL), `seed ${seed}`).toBe(true);
       expect(roles.includes(HART) && roles.includes(DAMSEL), `seed ${seed}`).toBe(false);
+      // In an Outsider's seat: the counts are those of the chart, 5 Townsfolk and 1 Outsider.
+      expect(types(roles), `seed ${seed}`).toEqual([5, 1, 1, 1]);
       if (roles.includes(HUNTSMAN)) hunted++;
     }
     expect(hunted).toBeGreaterThan(0);
   });
 
-  it("autoplay's deal pairs them too", () => {
+  it("autoplay's deal pairs them the same way", () => {
     const script = [HUNTSMAN, ...TOWN.slice(0, 6), HART, DAMSEL, ...OUT.slice(0, 2), ...MINION, ...DEMON];
     let hunted = 0;
     for (let seed = 0; seed < 30; seed++) {
@@ -132,9 +124,10 @@ describe('White Hart: setup', () => {
       const dealt = deal(g.state, seed);
       if (!dealt) throw new Error(`seed ${seed}: no deal`);
       const roles = [...dealt.players.values()].map((p) => p.character);
-      const believed = [...dealt.setup.bag.values()];
-      expect(roles.includes(HUNTSMAN) || believed.includes(HUNTSMAN), `seed ${seed}`).toBe(roles.includes(HART));
+      if (roles.includes(HART)) expect(roles, `seed ${seed}`).toContain(HUNTSMAN);
+      if (roles.includes(HUNTSMAN)) expect(roles.includes(HART) || roles.includes(DAMSEL), `seed ${seed}`).toBe(true);
       expect(roles.includes(DAMSEL) && roles.includes(HART)).toBe(false);
+      expect(types(roles), `seed ${seed}`).toEqual([5, 1, 1, 1]);
       if (roles.includes(HART)) hunted++;
     }
     expect(hunted).toBeGreaterThan(0);
@@ -142,55 +135,42 @@ describe('White Hart: setup', () => {
 });
 
 describe('White Hart: the Minions’ guess', () => {
-  it('a living Minion guesses the living White Hart: evil wins', () => {
+  it('a right guess of the living White Hart offers evil the win, and the Grimoire says so', () => {
     const s = scene(cast).start().dawn();
-    expect(hartRow(s)).toMatchObject({ title: 'White Hart (ann)', order: 50, recorded: null });
-    expect(hartRow(s)?.fields.map((f) => f.options)).toEqual([[pid('bo')], s.ids]);
-    expect(s.act('white_hart', 'guess', ['bo', 'ann'])).toMatchObject({
-      summary: 'bo guessed the White Hart: the good team loses.',
+    expect(hartRow(s)).toMatchObject({ title: 'White Hart (ann)', emptyLabel: 'No', order: 50, recorded: null });
+    expect(hartRow(s)?.fields[0]?.options).toEqual(['yes']);
+    expect(s.act('white_hart', 'guess', ['yes'])).toMatchObject({
+      summary: 'The White Hart was guessed: the good team loses.',
       effective: true,
     });
     expect(s.winners()).toEqual(['evil']);
-    expect(hartRow(s)?.recorded).toEqual([pid('bo'), pid('ann')]);
+    expect(hartRow(s)?.recorded).toEqual(['yes']);
     const ann = s.g.grimoire().players.find((p) => p.name === 'ann');
     expect(ann?.abilities.find((a) => a.roleId === 'white_hart')?.summary).toEqual([
-      'bo guessed the White Hart: the good team loses.',
+      'The White Hart was guessed: the good team loses.',
     ]);
   });
 
-  it('a living Minion guesses the dead White Hart: evil wins', () => {
+  it('a right guess of the dead White Hart, by a living or a dead Minion: evil wins', () => {
     const s = scene(cast).start().dawn().kill('ann');
-    expect(s.act('white_hart', 'guess', ['bo', 'ann']).effective).toBe(true);
+    expect(s.act('white_hart', 'guess', ['yes']).effective).toBe(true);
     expect(s.winners()).toEqual(['evil']);
+    const dead = scene(cast).start().dawn().kill('ann').kill('bo');
+    expect(dead.act('white_hart', 'guess', ['yes']).effective).toBe(true);
   });
 
-  it('a dead Minion guesses the dead White Hart: evil wins', () => {
-    const s = scene(cast).start().dawn().kill('ann').kill('bo');
-    // A dead Minion is still offered as the guesser.
-    expect(hartRow(s)?.fields[0]?.options).toEqual([pid('bo')]);
-    expect(s.act('white_hart', 'guess', ['bo', 'ann']).effective).toBe(true);
-    expect(s.winners()).toEqual(['evil']);
-  });
-
-  it('a wrong guess sets Guess Used, and a later right guess by another Minion does nothing', () => {
-    const s = scene({ ...cast, fi: 'poisoner' })
-      .start()
-      .dawn();
-    expect(s.act('white_hart', 'guess', ['bo', 'ed'])).toMatchObject({
-      summary: 'ed is not the White Hart: the guess is used up.',
-      effective: false,
-    });
-    expect(s.state.abilities.get(hartRow(s)!.abilityId as never)?.used).toBe(true);
+  it('a recorded guess is spent: it is not asked again', () => {
+    const s = scene(cast).start().dawn();
+    s.act('white_hart', 'guess', ['yes']);
     s.dusk().dawn();
     expect(hartRow(s)).toBeUndefined();
-    expect(s.winners()).toEqual([]);
   });
 
-  it('a poisoned White Hart guessed right: nothing happens, and the guess is used up', () => {
+  it('a poisoned White Hart guessed right: nothing happens, and the guess is spent', () => {
     const s = scene(cast).start().dawn();
     s.g.st({ type: 'add_condition', target: pid('ann'), condition: 'poisoned' });
-    expect(s.act('white_hart', 'guess', ['bo', 'ann'])).toMatchObject({
-      summary: 'The White Hart is drunk or poisoned: the guess has no effect and is used up.',
+    expect(s.act('white_hart', 'guess', ['yes'])).toMatchObject({
+      summary: 'The guess has no effect because the White Hart is drunk or poisoned.',
       effective: false,
     });
     expect(s.winners()).toEqual([]);
@@ -200,31 +180,18 @@ describe('White Hart: the Minions’ guess', () => {
 
   it('a second Use the same day takes it back: no win, and the guess is not spent', () => {
     const s = scene(cast).start().dawn();
-    s.act('white_hart', 'guess', ['bo', 'ann']);
+    expect(s.act('white_hart', 'guess', [])).toMatchObject({ summary: 'Nothing to take back.', effective: false });
+    s.act('white_hart', 'guess', ['yes']);
     expect(s.act('white_hart', 'guess', [])).toMatchObject({
-      summary: 'Taken back: no Minion guessed.',
+      summary: 'Taken back: no Minion guessed the White Hart.',
       effective: true,
     });
     expect(s.winners()).toEqual([]);
     expect(hartRow(s)?.recorded).toBeNull();
-    // A wrong one taken back is not spent either.
-    s.act('white_hart', 'guess', ['bo', 'ed']);
-    s.act('white_hart', 'guess', []);
-    s.dusk().dawn();
-    expect(hartRow(s)).toBeDefined();
-    expect(s.act('white_hart', 'guess', [])).toMatchObject({ summary: 'Nothing to take back.', effective: false });
-  });
-
-  it('is not asked while nobody is the White Hart, nor when only a Marionette thinks it', () => {
-    const s = scene({ ...cast, ann: 'marionette', bo: 't2' }, { believed: { ann: 'white_hart' } })
-      .start()
-      .dawn();
-    expect(hartRow(s)).toBeUndefined();
   });
 
   it('autoplay: a Demon’s guess is a bluff and spends nothing; a Minion’s then wins', () => {
-    const base = { ann: 'imp', bo: 'm1', cy: 'huntsman', di: 't2', ed: 't3', flo: 't4', gus: 'white_hart' };
-    const s = auto(base).night();
+    const s = auto(AUTO).night();
     s.claim('white_hart', 'guess', 'ann', 'gus');
     expect(s.over).toBeUndefined();
     s.claim('white_hart', 'guess', 'bo', 'gus');
@@ -232,8 +199,7 @@ describe('White Hart: the Minions’ guess', () => {
   });
 
   it('autoplay: a wrong guess spends it', () => {
-    const base = { ann: 'imp', bo: 'm1', cy: 'huntsman', di: 't2', ed: 't3', flo: 't4', gus: 'white_hart' };
-    const s = auto(base).night();
+    const s = auto(AUTO).night();
     s.claim('white_hart', 'guess', 'bo', 'di');
     s.claim('white_hart', 'guess', 'bo', 'gus');
     expect(s.over).toBeUndefined();
@@ -261,6 +227,14 @@ describe('White Hart: the Huntsman', () => {
     expect(s.inbox('ann')).toContain('Your role is now Empath');
     expect(hartRow(s)).toBeUndefined();
     expect(s.specs('di')).toEqual([]);
+  });
+
+  it('on a White Hart script, a Huntsman who came with the Damsel finds her', () => {
+    const s = scene({ ...cast, ann: 'damsel' }, { extra: ['white_hart'] }).start();
+    s.submit({ di: ['ann'] })
+      .decide('huntsman_new_role', 'empath')
+      .dawn();
+    expect(s.character('ann')).toBe('empath');
   });
 
   it('a sober Huntsman picks the poisoned White Hart: the change still happens', () => {
@@ -299,7 +273,8 @@ describe('White Hart: the Huntsman', () => {
     const s = scene({ ...cast, di: 't2' })
       .start()
       .dawn();
-    s.act('white_hart', 'guess', ['bo', 'ed']);
+    s.g.st({ type: 'add_condition', target: pid('ann'), condition: 'poisoned' });
+    s.act('white_hart', 'guess', ['yes']);
     s.g.st({ type: 'assign_character', playerId: pid('ann'), roleId: 'empath' as never });
     s.g.st({ type: 'assign_character', playerId: pid('ed'), roleId: HART });
     expect(s.ids.map((id) => s.state.players.get(id)?.character)).not.toContain(HUNTSMAN);

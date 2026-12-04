@@ -3,11 +3,9 @@ import { scene } from '../scenario';
 import { pid } from '../helpers/game';
 
 const cast = { ann: 'huntsman', bo: 'damsel', cy: 'imp', di: 'm1', ed: 't3' };
-// The official Huntsman: with the White Hart on the script, it would hunt that instead.
-const ON = { without: ['white_hart'] };
 describe('Huntsman', () => {
   it('turns the Damsel into a Townsfolk not in play', () => {
-    const s = scene(cast, ON)
+    const s = scene(cast)
       .start()
       .submit({ ann: ['bo'] })
       .review();
@@ -27,7 +25,7 @@ describe('Huntsman', () => {
     expect(s.truth('bo')).toHaveLength(1);
   });
   it('a Damsel made evil stays evil as the Townsfolk', () => {
-    const s = scene(cast, ON);
+    const s = scene(cast);
     s.g.st({ type: 'set_alignment', playerId: pid('bo'), alignment: 'evil' });
     s.start().submit({ ann: ['bo'] });
     s.decide('huntsman_new_role', 'empath').dawn();
@@ -35,7 +33,7 @@ describe('Huntsman', () => {
   });
 
   it('a miss spends the use', () => {
-    const s = scene(cast, ON)
+    const s = scene(cast)
       .start()
       .submit({ ann: ['ed'] });
     expect(s.truth('ann')).toEqual(['You chose ed.']);
@@ -46,7 +44,7 @@ describe('Huntsman', () => {
     expect(s.character('bo')).toBe('damsel');
   });
   it('with no Townsfolk left out of play, the Damsel stays the Damsel', () => {
-    const s = scene(cast, ON);
+    const s = scene(cast);
     s.g.st({ type: 'set_script', roleIds: ['huntsman', 'damsel', 'imp', 't-minion-1', 't-town-3'] as never });
     s.start()
       .submit({ ann: ['bo'] })
@@ -57,7 +55,7 @@ describe('Huntsman', () => {
     expect(s.specs('ann')).toEqual([]);
   });
   it('drunk or poisoned, finds nothing, and the use is spent', () => {
-    const s = scene({ ...cast, di: 'poisoner' }, ON)
+    const s = scene({ ...cast, di: 'poisoner' })
       .start()
       .submit({ di: ['ann'], ann: ['bo'] })
       .review();

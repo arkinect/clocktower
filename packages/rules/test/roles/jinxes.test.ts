@@ -6,19 +6,22 @@ import { pid } from '../helpers/game';
 describe('the jinx list', () => {
   it('every jinx is between two different registered roles, once, with its text and source', () => {
     const ids = new Set(allRoles().map((r) => r.id as string));
-    expect(allJinxes()).toHaveLength(16);
+    expect(allJinxes()).toHaveLength(15);
     for (const j of allJinxes()) {
       expect(ids.has(j.a) && ids.has(j.b)).toBe(true);
       expect(j.text.length).toBeGreaterThan(20);
-      expect(j.source).toMatch(/^https:/);
+      // A jinx with a homebrew character has no page to cite.
+      const homebrew = allRoles().some((r) => (r.id === j.a || r.id === j.b) && r.homebrew);
+      expect(j.source).toMatch(homebrew ? /^homebrew$/ : /^https:/);
       expect(j.a).not.toBe(j.b);
     }
     const pairs = allJinxes().map((j) => [j.a, j.b].sort().join('+'));
     expect(new Set(pairs).size).toBe(pairs.length);
   });
-  it('a new game has all 58 roles on the script', () => {
-    expect(defaultScript()).toHaveLength(58);
+  it('a new game has all 58 roles on the script but the 3 homebrew ones', () => {
+    expect(defaultScript()).toHaveLength(55);
     expect(allRoles().filter((r) => !r.id.startsWith('t-'))).toHaveLength(58);
+    expect(defaultScript().some((id) => allRoles().find((r) => r.id === id)?.homebrew)).toBe(false);
     expect(createGame('x', 0).script).toEqual(defaultScript());
   });
 });
