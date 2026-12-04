@@ -231,8 +231,9 @@ The White Hart is homebrew, so it is not on the default script. On a script with
 or the Damsel in play (a suggested setup adds the White Hart, in an Outsider's seat), may choose a dead player, and
 changes whichever of the two it finds. The White Hart and the Damsel are never in play together.
 
-A real White Hart needs a real Huntsman, so the good team always has a way to make it safe. A player who only thinks
-they are the Huntsman (the Drunk, the Marionette) brings nothing: not the White Hart, and on this script not the
-Damsel either. A Marionette who thinks they are the White Hart needs no Huntsman. Guesses are recorded as the Damsel's
+A real White Hart needs a real Huntsman, so the good team always has a way to make it safe (a Damsel can die to be
+safe; a White Hart can't). A player who only thinks they are the Huntsman never brings a White Hart. A Marionette who
+thinks they are the Huntsman brings the Damsel when she is on the script (the official jinx), and nothing when only the
+White Hart is. A Marionette who thinks they are the White Hart needs no Huntsman. Guesses are recorded as the Damsel's
 are: only a right one, which wins whether the White Hart is alive or dead, unless it is drunk or poisoned. Tests:
 `roles/white-hart.test.ts`.

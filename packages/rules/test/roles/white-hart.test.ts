@@ -75,15 +75,24 @@ describe('White Hart: setup', () => {
       done: false,
       blocking: true,
     });
-    // Not even the Marionette's official jinx asks for a Damsel: on this script only a real Huntsman brings one.
+    // A Drunk who thinks they are the Huntsman brings no White Hart.
     const chars = { ann: 'imp', bo: 'marionette', cy: 'empath', di: 'drunk', ed: 'sailor', fi: 'clockmaker' };
-    for (const believed of [
-      { bo: 'huntsman', di: 'seamstress' },
-      { bo: 'seamstress', di: 'huntsman' },
-    ]) {
-      const s = scene(chars, { believed, extra: ['white_hart'] });
-      expect(setupChecklist(s.state).filter((c) => !c.done && c.id !== 'bluffs')).toEqual([]);
-    }
+    const s = scene(chars, { believed: { bo: 'seamstress', di: 'huntsman' }, extra: ['white_hart'] });
+    expect(setupChecklist(s.state).filter((c) => !c.done && c.id !== 'bluffs')).toEqual([]);
+  });
+
+  it('Jinx (Marionette & Huntsman): brings the Damsel when she is on the script, and never the White Hart', () => {
+    const chars = { ann: 'imp', bo: 'marionette', cy: 'empath', di: 'butler', ed: 'sailor', fi: 'clockmaker' };
+    const s = scene(chars, { believed: { bo: 'huntsman' }, extra: ['white_hart'] });
+    expect(item(s, 'jinx:marionette:huntsman')).toMatchObject({ done: false, blocking: true });
+    s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: HART });
+    expect(item(s, 'jinx:marionette:huntsman')?.done).toBe(false);
+    s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: DAMSEL });
+    expect(item(s, 'jinx:marionette:huntsman')?.done).toBe(true);
+    // With the White Hart on the script and not the Damsel, nothing is added.
+    s.g.st({ type: 'assign_character', playerId: pid('di'), roleId: 'butler' as never });
+    s.g.st({ type: 'set_script', roleIds: s.state.script.filter((r) => r !== DAMSEL) });
+    expect(item(s, 'jinx:marionette:huntsman')).toBeUndefined();
   });
 
   it('cannot be in play with the Damsel', () => {
