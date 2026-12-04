@@ -7,6 +7,9 @@ import { setupChecklist, setupWarnings } from '../../src/setup/rules';
 import { makeRng, type Rng } from '../../src/util/rng';
 import { autoScript, table, type AutoGame } from '../helpers/autoplay';
 import { eachSeed, FUZZ_GAMES } from '../helpers/fuzz';
+import { TestGame } from '../helpers/game';
+
+TestGame.oncePerPhase = true;
 
 /** The same game with every hidden fact but the steward's own rewritten. */
 function blanked(s: GameStateT, me: PlayerId): GameStateT {

@@ -1,6 +1,7 @@
 // The night without a Storyteller: who it waits for, what it says, and when dawn can be called. And recovery.
 import { describe, expect, it } from 'vitest';
-import { loadState, project, replay, saveState, stewardView } from '../../src';
+import { loadState, nextChangeAt, project, replay, saveState, stewardView } from '../../src';
+import { scene } from '../scenario';
 import { makeRng } from '../../src/util/rng';
 import { table } from '../helpers/autoplay';
 import { pid, ST } from '../helpers/game';
@@ -94,6 +95,37 @@ describe('the night ending', () => {
     asked.g.sw({ type: 'call_dawn' });
   });
 
+  it('tells the server when a view will next change with nothing done: the countdown, the dawn offer, the questions', () => {
+    const s = auto({ ...base, cy: 'ravenkeeper' })
+      .night()
+      .dusk();
+    const next = () => nextChangeAt(s.g.state, s.g.now);
+    const p = s.g.state.phase;
+    const deadline = p.kind === 'night' ? p.deadline : null;
+    expect(deadline).not.toBeNull();
+    expect(next()).toBe(deadline);
+    // Were the countdown to run out with someone still to choose, nothing more would happen by itself.
+    const start = s.g.now;
+    s.g.now = (deadline as number) + 1;
+    expect(next()).toBeNull();
+    s.g.now = start;
+    // Everyone is done long before the countdown would have run out: it no longer counts.
+    s.done({ ann: ['cy'] });
+    expect(deadline).toBeGreaterThan(s.g.now + 120_000);
+    const closed = s.g.state.autoplay?.closedAt as number;
+    expect(next()).toBe(closed + 30_000);
+    s.g.now = closed + 30_000;
+    expect(next()).toBe(closed + 120_000);
+    s.g.now = closed + 120_000;
+    expect(next()).toBeNull();
+    // By day nothing changes by itself, nor in a Storyteller's game.
+    s.g.sw({ type: 'skip_questions' }).sw({ type: 'call_dawn' });
+    expect(next()).toBeNull();
+    const told = scene({ ann: 'imp', bo: 't1', cy: 't2', di: 't3', ed: 't4' }).start();
+    expect(told.night.deadline).not.toBeNull();
+    expect(nextChangeAt(told.state, 0)).toBeNull();
+  });
+
   it('tells nothing of the night before dawn is called', () => {
     const views = ['cy', 'di'].map((target) => {
       const s = auto(base)
@@ -157,6 +189,17 @@ describe('away', () => {
 });
 
 describe('recovery', () => {
+  it('lets the steward ask the server to try its next step again, once the night is open', () => {
+    const g = table(7);
+    g.sw({ type: 'deal' });
+    expect(g.state.phase).toMatchObject({ kind: 'night', stage: 'briefing' });
+    expect(g.rejected(g.steward, { type: 'retry_night' })).toBe('You cannot do that right now.');
+    g.sw({ type: 'open_night' });
+    const before = g.state;
+    g.sw({ type: 'retry_night' });
+    expect({ ...g.state, seq: before.seq }).toEqual(before);
+  });
+
   it('hands the steward’s job to another player', () => {
     const s = auto(base).night();
     s.g.sw({ type: 'hand_steward', playerId: pid('cy') });
@@ -186,6 +229,8 @@ describe('recovery', () => {
     s.g.as(pid('cy'), { type: 'end_game', winner: 'good' });
     s.g.as(pid('cy'), { type: 'play_again' });
     expect(s.g.ids).not.toContain(pid('cy'));
+    // Their game now: no longer an autoplay one.
+    expect(s.g.state.autoplay).toBeNull();
   });
 
   it('does not run the sundown again when handed over after it', () => {
@@ -205,6 +250,18 @@ describe('recovery', () => {
     const view = s.g.console();
     expect(view.revealed?.players.find((p) => p.name === 'ann')?.character).toBe('imp');
     expect(view.revealed?.story.length).toBeGreaterThan(0);
+  });
+
+  it('the story it shows at the end has the day’s nominations and who voted', () => {
+    const s = auto(base).night();
+    s.nominate('cy', 'ann').vote('bo', 'di');
+    s.nominate('di', 'bo').vote();
+    s.g.sw({ type: 'abandon' });
+    const day = s.g.console().revealed?.story.find((e) => e.kind === 'day' && e.n === 1);
+    expect(day?.kind === 'day' && day.other).toEqual([
+      'cy nominates ann. 2 voted: bo, di.',
+      'di nominates bo. 0 voted.',
+    ]);
   });
 
   it('plays again in the same mode, with everyone seated', () => {

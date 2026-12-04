@@ -22,7 +22,31 @@ const isDemon = (s: Scene, id: string) => s.g.grimoire().players.find((p) => p.i
 describe("Lil' Monsta", () => {
   it('needs a Minion chosen at setup', () => {
     const s = scene(cast);
-    expect(s.g.grimoire().setup.checklist.find((c) => c.id === 'lil_monsta')?.done).toBe(false);
+    expect(s.g.grimoire().setup.checklist.find((c) => c.id === 'lil_monsta')).toMatchObject({
+      done: false,
+      blocking: true,
+    });
+  });
+  it("started anyway with no Minion chosen, the player stays Lil' Monsta and holds the token", () => {
+    const s = scene(cast).start().dawn();
+    expect(s.character('ann')).toBe('lil_monsta');
+    expect(babysitter(s)).toEqual({ kind: 'player', id: pid('ann') });
+    expect(s.inbox('ann').join(' ')).not.toMatch(/Your role is now/);
+    s.dusk()
+      .submit({ ann: ['ann'] })
+      .decide('lil_monsta', 'none')
+      .dawn();
+    const parts = [...s.state.abilities.values()].filter(
+      (a) => a.roleId === ('lil_monsta' as never) && a.origin.kind !== 'character',
+    );
+    expect(parts).toHaveLength(2);
+  });
+  it('a Minion chosen and then put in play must be chosen again', () => {
+    const s = scene(cast, opts);
+    const item = () => s.g.grimoire().setup.checklist.find((c) => c.id === 'lil_monsta');
+    expect(item()?.done).toBe(true);
+    s.g.st({ type: 'assign_character', playerId: pid('bo'), roleId: roleId('baron') });
+    expect(item()?.done).toBe(false);
   });
   it('cannot become a Minion in play, or the Marionette, who would know what they are', () => {
     const s = scene({ ...cast, bo: 'poisoner' });
@@ -59,15 +83,29 @@ describe("Lil' Monsta", () => {
     expect(target({ minion: 'godfather', 'godfather:outsiders': '+1' })).toEqual([4, 1, 1, 1]);
     expect(target({ minion: 'baron' })).toEqual([3, 2, 1, 1]);
   });
+  it('a Minion it brings that a player is also given counts once', () => {
+    const s = scene(cast, opts);
+    s.g.st({ type: 'assign_character', playerId: pid('bo'), roleId: roleId('baron') });
+    expect(s.g.grimoire().setup.counts.target).toEqual([3, 2, 1, 1]);
+  });
   it("asks for the chosen Minion's own setup choices, and only that Minion's", () => {
     const s = scene(cast, { fields: { lil_monsta: { minion: 'godfather' } } });
     const fields = () => s.g.grimoire().setup.fields.map((f) => f.field);
     const item = (id: string) => s.g.grimoire().setup.checklist.find((c) => c.id === id);
     expect(fields()).toContain('godfather:outsiders');
     expect(fields()).not.toContain('mezepheles:word');
-    expect(item('lil_monsta:outsiders')).toMatchObject({ done: false, blocking: true });
+    expect(item('lil_monsta:outsiders')).toMatchObject({
+      label: 'Godfather: Outsiders -1 or +1',
+      done: false,
+      blocking: true,
+    });
     s.g.st({ type: 'set_setup_field', abilityId: s.ability('lil_monsta'), field: 'godfather:outsiders', value: '+1' });
     expect(item('lil_monsta:outsiders')?.done).toBe(true);
+  });
+  it("whichever seat the Lil' Monsta player is in", () => {
+    const s = scene({ cy: 't1', ann: 'lil_monsta', bo: 'm1', di: 't2', ed: 't3', fi: 't4', gu: 't5' });
+    s.g.st({ type: 'set_setup_field', abilityId: s.ability('lil_monsta'), field: 'minion', value: 'godfather' });
+    expect(s.g.grimoire().setup.fields.map((f) => f.field)).toContain('godfather:outsiders');
   });
   it('as the Godfather, keeps the Outsider choice made for it at setup', () => {
     const s = scene(
@@ -77,10 +115,8 @@ describe("Lil' Monsta", () => {
       .start()
       .dawn();
     expect(s.character('ann')).toBe('godfather');
-    const gf = [...s.state.abilities.values()].find(
-      (a) => a.roleId === ('godfather' as never) && a.activeUntil !== 'removed',
-    );
-    expect((gf?.state as { setup?: Record<string, string> }).setup?.outsiders).toBe('+1');
+    const gf = s.g.grimoire().setup.fields.find((f) => f.abilityId === s.ability('godfather'));
+    expect(gf).toMatchObject({ field: 'outsiders', value: '+1' });
   });
   it('as the Mezepheles, is told the word chosen at setup and can use it', () => {
     const s = scene(
@@ -110,6 +146,42 @@ describe("Lil' Monsta", () => {
     expect(babysitter(s)).toEqual({ kind: 'player', id: pid('cy') });
     expect(isDemon(s, 'cy')).toBe(true);
     expect(isDemon(s, 'ann')).toBe(false);
+  });
+  it('the token and the keeper are made once, at the first dawn, and the keeper has the only picker', () => {
+    const s = scene(cast, opts)
+      .start()
+      .nextNight()
+      .submit({ ann: ['cy'] })
+      .decide('lil_monsta', 'none')
+      .nextNight();
+    const parts = [...s.state.abilities.values()]
+      .filter((a) => a.roleId === ('lil_monsta' as never) && a.origin.kind !== 'character')
+      .map((a) => (a.state as { part: string }).part);
+    expect(parts.sort()).toEqual(['keeper', 'token']);
+    expect(s.specs('ann')).toHaveLength(1);
+    expect(s.specs('cy')).toEqual([]);
+  });
+  it('choosing nobody to die says so', () => {
+    const s = scene(cast, opts)
+      .start()
+      .nextNight()
+      .submit({ ann: ['cy'] })
+      .decide('lil_monsta', 'none');
+    expect(s.res.actors.find((a) => a.roleId === 'lil_monsta')?.outcome).toBe('cy babysits the token; nobody dies');
+  });
+  it('by day, the Storyteller can hand the token to anyone, on its one row', () => {
+    const s = scene(cast, opts).start().dawn();
+    const rows = () => s.dayActions().filter((d) => d.roleId === 'lil_monsta');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ preview: false, recorded: [pid('ann')] });
+    const move = { type: 'day_action', abilityId: part(s, 'token')?.id, action: 'move_token', mode: 'accept' } as const;
+    s.g.st({ ...move, values: [pid('di')] } as never);
+    expect(s.g.data).toMatchObject({
+      summary: "di holds Lil' Monsta's token.",
+      effective: true,
+    });
+    expect(babysitter(s)).toEqual({ kind: 'player', id: pid('di') });
+    expect(rows()[0]?.recorded).toEqual([pid('di')]);
   });
   const TOLD = [
     "You are babysitting Lil' Monsta. Whoever babysits it is the Demon.",

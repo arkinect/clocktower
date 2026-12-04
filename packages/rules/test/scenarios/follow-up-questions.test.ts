@@ -51,4 +51,18 @@ describe('follow-up questions', () => {
     expect(send('ann', key, 'bo')).toBe(true);
     expect(send('ann', key, 'cy')).toBe(false);
   });
+
+  it('an answer records who gave it; an illegal one is refused with the reason', () => {
+    const own = dying();
+    const key = own.res.questions[0]?.key as string;
+    const bad = { values: ['nobody'] };
+    expect(own.g.rejected(as('ann'), { type: 'answer_question', key, choice: bad })).toMatch(/\w/);
+    expect(own.g.rejected(ST, { type: 'answer_question_for', key, choice: bad })).toMatch(/\w/);
+    expect(own.g.rejected(ST, { type: 'answer_question_for', key: 'nope', choice: bad })).toBe('No such question.');
+    own.answer('ann', ['ed']);
+    expect(own.night.answers.get(key)?.byStoryteller).toBe(false);
+    const st = dying();
+    st.g.st({ type: 'answer_question_for', key, choice: { values: [pid('ed')] } });
+    expect(st.night.answers.get(key)?.byStoryteller).toBe(true);
+  });
 });

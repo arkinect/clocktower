@@ -71,3 +71,21 @@ describe('tab strip', () => {
     expect(document.activeElement).toBe(more);
   });
 });
+
+describe('the console shell', () => {
+  it('goes to a tab when it is pressed', async () => {
+    render(<Console view={view('setup')} tab="reference" />);
+    await userEvent.click(screen.getByRole('link', { name: 'Lobby' }));
+    expect(navigate).toHaveBeenCalledWith('/g/ABCD/storyteller/lobby');
+  });
+
+  it('says the game is over, and who won', () => {
+    const ended = (winner: 'good' | null) =>
+      ({ ...view('ended'), phase: { ...view('ended').phase, winner } }) as StorytellerView;
+    render(<Console view={ended('good')} tab="reference" />);
+    expect(screen.getByText('The game is over: good wins.')).toBeTruthy();
+    cleanup();
+    render(<Console view={ended(null)} tab="reference" />);
+    expect(screen.getByText('The game is over.')).toBeTruthy();
+  });
+});

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { as, expected, open, row, titles } from '../helpers/scene';
 import { scene, type Scene } from '../scenario';
 import { pid } from '../helpers/game';
+import { roleId } from '@ct/protocol';
+import { roleDef } from '../../src/abilities/registry';
 
 const cast = {
   ann: 'al_hadikhia',
@@ -98,6 +100,7 @@ describe('the Al-Hadikhia at night', () => {
     for (const id of THREE) s.answer(id, ['live']);
     expect(s.res.deaths).toEqual(THREE.map(as));
     expect(ah(s)?.outcome).toContain('all three are alive: all three die');
+    expect(ah(s)?.outcome).not.toContain('the answers have no effect');
     s.dawn();
     expect(s.dead(...THREE)).toBe(true);
     expect(titles(s, 'cy')).not.toContain('You are alive again');
@@ -187,11 +190,13 @@ describe('Jinx (Scarlet Woman & Al-Hadikhia)', () => {
 
   it('reviving someone else changes nothing', () => {
     const s = scene(sw).start();
-    s.dawn().execute('cy');
+    s.dawn().kill('cy');
     takeOver(s);
     pick(s, ['cy', 'di', 'ed'], 'bo');
     s.answer('cy', ['live']);
+    expect(s.res.revived).toEqual([pid('cy')]);
     s.dawn();
+    expect(s.alive('cy')).toBe(true);
     expect(s.character('bo')).toBe('al_hadikhia');
   });
 
@@ -202,7 +207,8 @@ describe('Jinx (Scarlet Woman & Al-Hadikhia)', () => {
     s.dawn();
     s.g.st({ type: 'mark_alive', playerId: as('ann'), alive: true });
     expect(s.character('bo')).toBe('scarlet_woman');
-    expect(titles(s, 'bo')).toContain(TITLE);
+    const told = s.g.view(as('bo')).me.messages.find((m) => m.title === TITLE);
+    expect(told?.lines).toEqual([roleDef(roleId('scarlet_woman')).abilityText]);
   });
 });
 
@@ -273,6 +279,22 @@ describe('Jinx (Al-Hadikhia & Mastermind)', () => {
     expect(s.specs('ann')[0]).toMatchObject({ allowDecline: true, declineLabel: 'No one' });
     s.submit({ ann: [] }).review();
     expect(s.res.gameEnd.find((g) => g.key === 'al_hadikhia_mastermind')?.winner).toBe('good');
+  });
+
+  it('exactly 3 good players: all 3 must be chosen', () => {
+    const s = scene(mm).start().dawn();
+    s.g.st({ type: 'set_alignment', playerId: as('gus'), alignment: 'evil' });
+    s.execute('ann').dusk();
+    expect(s.specs('ann')[0]?.allowDecline).toBeFalsy();
+  });
+
+  it('while answers are missing: says who chose what and who has not answered, and nobody wins yet', () => {
+    const s = pick(executed(), GOOD);
+    s.answer('di', ['live']).answer('ed', ['die']);
+    expect(ah(s)?.outcome).toContain('di chose to live');
+    expect(ah(s)?.outcome).toContain('ed chose to die');
+    expect(ah(s)?.outcome).toContain('fi has not answered');
+    expect(s.res.gameEnd.find((g) => g.key === 'al_hadikhia_mastermind')).toBeUndefined();
   });
 
   it('a Mastermind impaired at the execution: no jinx that night, even if healthy by then, and good wins', () => {

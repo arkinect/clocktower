@@ -14,7 +14,10 @@ export const vigormortis = defineRole({
   night: { other: 160 },
   setupRules: {
     excludes: [SCARLET_WOMAN],
+    // After the other rules (a Baron's Outsiders), and only when there is an Outsider to take away.
+    late: true,
     counts(c) {
+      if (c[1] <= 0) return;
       c[1] -= 1;
       c[0] += 1;
     },

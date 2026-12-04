@@ -1,7 +1,9 @@
 // One test per row of docs/mechanics.md. Every character here is a throwaway: none of them is in the game.
 import { roleId, type PlayerId, type RoleId } from '@ct/protocol';
 import { describe, expect, it } from 'vitest';
-import { defineRole, note, registerRole, type RoleDef } from '../../src';
+import { catalog, defineRole, note, num, registerRole, type RoleDef } from '../../src';
+import { characters } from '../../src/night/info';
+import { handOverDemon } from '../../src/roles/lib';
 import { scene } from '../scenario';
 import { TRAVELLER } from '../helpers/plain';
 import { pid, ST } from '../helpers/game';
@@ -27,6 +29,63 @@ const CHANGER = fake({
   },
 });
 fake({ id: roleId('x-mutant'), name: 'Mutant', type: 'minion', abilityText: 'A character others become.' });
+
+const DONOR = fake({
+  id: roleId('x-donor'),
+  name: 'Donor',
+  type: 'townsfolk',
+  abilityText: 'The first night, the player two after you gains the Seer ability.',
+  night: { first: 999 },
+  ability: { resolve: (ctx) => void ctx.grant(ctx.seated[2] as PlayerId, SEER) },
+});
+// A Demon who hands over to the player two after the first seat, and a Minion whose poison lasts.
+const PASSER = fake({
+  id: roleId('x-passer'),
+  name: 'Passer',
+  type: 'demon',
+  abilityText: 'Each night*, the third player becomes the Demon in your place.',
+  night: { other: 1001 },
+  ability: { resolve: (ctx) => handOverDemon(ctx, ctx.seated[2] as PlayerId, ctx.holder) },
+});
+const SPOILER = fake({
+  id: roleId('x-spoiler'),
+  name: 'Spoiler',
+  type: 'minion',
+  abilityText: 'The first night, the player after you is poisoned for good.',
+  night: { first: 1001 },
+  ability: { resolve: (ctx) => ctx.addCondition(ctx.seated[3] as PlayerId, 'poisoned', { until: 'removed' }) },
+});
+const ONE_CHANGER = fake({
+  id: roleId('x-one-changer'),
+  name: 'One Changer',
+  type: 'townsfolk',
+  abilityText: 'The first night, the player after you becomes a Mutant.',
+  night: { first: 1000 },
+  ability: {
+    resolve(ctx) {
+      const next = ctx.aliveNeighbours(ctx.holder)[1] as PlayerId;
+      ctx.changeCharacter(next, roleId('x-mutant'), { reason: 'changed', alignment: 'natural' });
+    },
+  },
+});
+
+/** Makes the player after them a Counter, which acts later in the night: at once, or from the next night. */
+const counterMaker = (id: string, noActTonight: boolean) =>
+  fake({
+    id: roleId(id),
+    name: id,
+    type: 'townsfolk',
+    abilityText: 'The first night, the player after you becomes the Counter.',
+    night: { first: 1000 },
+    ability: {
+      resolve: (ctx) =>
+        ctx.changeCharacter(ctx.aliveNeighbours(ctx.holder)[1] as PlayerId, COUNTER, {
+          reason: 'changed',
+          alignment: 'natural',
+          noActTonight,
+        }),
+    },
+  });
 
 const TURNCOAT = fake({
   id: roleId('x-turncoat'),
@@ -61,6 +120,8 @@ const COUNTER = fake({
     resolve: (ctx) => ctx.informNumber(3, 0, 5, (n) => [`You counted ${n}.`]),
   },
 });
+const COUNTER_NOW = counterMaker('x-counter-now', false);
+const COUNTER_LATER = counterMaker('x-counter-later', true);
 
 const GIVER = fake({
   id: roleId('x-giver'),
@@ -74,6 +135,23 @@ const GIVER = fake({
       ctx.grant(ctx.holder, COUNTER, { shownAs: ctx.ability.roleId, startInfo: true });
     },
   },
+});
+
+const HERALD = fake({
+  id: roleId('x-herald'),
+  name: 'Herald',
+  type: 'townsfolk',
+  abilityText: 'Each night, learn a number, under its own heading.',
+  night: { first: 1102 },
+  ability: { resolve: (ctx) => ctx.inform({ title: 'A sign', truth: num(7) }) },
+});
+const HERALD_GIVER = fake({
+  id: roleId('x-herald-giver'),
+  name: 'Herald Giver',
+  type: 'townsfolk',
+  abilityText: 'Grants the Herald, hidden under this name.',
+  night: { first: 1004 },
+  ability: { resolve: (ctx) => void ctx.grant(ctx.holder, HERALD, { shownAs: ctx.ability.roleId, startInfo: true }) },
 });
 
 const IMAGINER = fake({
@@ -108,10 +186,17 @@ const FABLED = fake<{ ran: number }>({
   abilityText: 'Held by the Storyteller; acts each night.',
   night: { first: 900, other: 900 },
   initialState: () => ({ ran: 0 }),
-  ability: { resolve: (ctx) => ctx.setState({ ran: ctx.state.ran + 1 }) },
+  ability: {
+    resolve(ctx) {
+      // Nobody holds it, so nothing makes it drunk or poisoned, and nobody is told anything.
+      if (!ctx.impaired) ctx.setState({ ran: ctx.state.ran + 1 });
+      ctx.tell(['Nobody hears this.']);
+    },
+  },
 });
 
 const LORIC = fake({ id: roleId('x-loric'), name: 'Lore', type: 'loric', abilityText: 'Fixed at setup.' });
+const LORIC_TOO = fake({ id: roleId('x-loric-too'), name: 'More lore', type: 'loric', abilityText: 'Also fixed.' });
 
 const EVIL_FACE = fake({
   id: roleId('x-evil-face'),
@@ -159,6 +244,15 @@ const ALWAYS_ADD = fake({
   },
 });
 
+// Thinks they are a Townsfolk whose ability does nothing at all.
+const DREAMER = fake({
+  id: roleId('x-dreamer'),
+  name: 'Dreamer',
+  type: 'outsider',
+  abilityText: 'You think you are a Townsfolk, but your ability does nothing.',
+  believes: { allowed: (r) => r.type === 'townsfolk', label: 'a Townsfolk', perceivedOnly: true },
+});
+
 const BAG = fake({
   id: roleId('x-bag'),
   name: 'Bagged',
@@ -201,7 +295,15 @@ const LIAR = fake({
   name: 'Liar',
   type: 'demon',
   abilityText: 'All information is false.',
-  ability: { transformInfo: (_ctx, info) => (info.truth.length ? ['Twisted', ...info.truth] : null) },
+  // Twists only the Seer's information, building on what it was going to say.
+  ability: { transformInfo: (_ctx, info) => (info.roleId === 'x-seer' ? ['Twisted', ...info.suggested] : null) },
+});
+const LIAR2 = fake({
+  id: roleId('x-liar2'),
+  name: 'Second Liar',
+  type: 'minion',
+  abilityText: 'All information is false, again.',
+  ability: { transformInfo: (_ctx, info) => (info.roleId === 'x-seer' ? ['Twisted', ...info.suggested] : null) },
 });
 
 const SPY = fake({
@@ -310,10 +412,107 @@ const QUIZ = fake({
         spec: {
           title: 'Quizzer',
           prompt: 'Yes or no?',
+          allowDecline: true,
           fields: [{ kind: 'option', label: 'Answer', options: ['y', 'n'] }],
         },
       });
-      ctx.tell([answer ? `They said ${answer[0]}` : 'No answer yet']);
+      ctx.tell([answer ? (answer.length ? `They said ${answer[0]}` : 'They declined') : 'No answer yet']);
+    },
+  },
+});
+
+const QUIZ_GIVER = fake({
+  id: roleId('x-quiz-giver'),
+  name: 'Quiz Giver',
+  type: 'townsfolk',
+  abilityText: 'Grants the Quizzer, hidden under this name.',
+  night: { first: 1005 },
+  ability: { resolve: (ctx) => void ctx.grant(ctx.holder, QUIZ, { shownAs: ctx.ability.roleId }) },
+});
+const MANY_QUIZ = fake({
+  id: roleId('x-many-quiz'),
+  name: 'Many Quizzer',
+  type: 'townsfolk',
+  abilityText: 'Asks the player after you two questions, and the player before you one.',
+  night: { first: 1302 },
+  ability: {
+    resolve(ctx) {
+      const [before, after] = ctx.aliveNeighbours(ctx.holder) as [PlayerId, PlayerId];
+      const spec = (title: string) => ({
+        title,
+        fields: [{ kind: 'option' as const, label: 'Answer', options: ['y', 'n'] }],
+      });
+      const said = [
+        ctx.ask({ to: after, key: 'first', asksOther: true, spec: spec('First') }),
+        ctx.ask({ to: after, key: 'second', asksOther: true, spec: spec('Second') }),
+        ctx.ask({ to: before, asksOther: true, spec: spec('Before') }),
+      ];
+      ctx.tell([said.map((x) => x?.[0] ?? '-').join(' ')]);
+    },
+  },
+});
+const PAIRS = fake({
+  id: roleId('x-pairs'),
+  name: 'Pairs',
+  type: 'townsfolk',
+  abilityText: 'Each night, choose two players, then up to three rows, then one row.',
+  night: { first: 1800 },
+  ability: {
+    picker: (ctx) => ({
+      title: 'Pairs',
+      // Only the holder can be chosen: two different players can't be.
+      fields: [
+        { kind: 'player', label: 'One', options: [ctx.holder] },
+        { kind: 'player', label: 'Two', options: [ctx.holder] },
+      ],
+      distinct: true,
+    }),
+    resolve: () => undefined,
+  },
+});
+const SAME_PAIRS = fake({
+  id: roleId('x-same-pairs'),
+  name: 'Same Pairs',
+  type: 'townsfolk',
+  abilityText: 'Each night, choose a player twice: the same one will do.',
+  night: { first: 1801 },
+  ability: {
+    picker: (ctx) => ({
+      title: 'Same Pairs',
+      fields: [
+        { kind: 'player', label: 'One', options: [ctx.holder] },
+        { kind: 'player', label: 'Two', options: [ctx.holder] },
+      ],
+    }),
+    resolve: () => undefined,
+  },
+});
+const ROWS = (id: string, maxRows: number) =>
+  fake({
+    id: roleId(id),
+    name: id,
+    type: 'townsfolk',
+    abilityText: `Each night, choose up to ${maxRows} players.`,
+    night: { first: 1802 },
+    ability: {
+      picker: (ctx) => ({ title: id, maxRows, fields: [{ kind: 'player', label: 'Player', options: ctx.seated }] }),
+      resolve: () => undefined,
+    },
+  });
+const THREE_ROWS = ROWS('x-three-rows', 3);
+const ONE_ROW = ROWS('x-one-row', 1);
+
+const MARKER = fake({
+  id: roleId('x-marker'),
+  name: 'Marker',
+  type: 'townsfolk',
+  abilityText: 'The first night, mark the player after you with a number. Each other night, learn it.',
+  night: { first: 1900, other: 1900 },
+  ability: {
+    resolve(ctx) {
+      const [mark] = ctx.conditionsFrom('marker');
+      if (mark) ctx.tell([`Marked ${String(mark.data)}`]);
+      else ctx.addCondition(ctx.aliveNeighbours(ctx.holder)[1] as PlayerId, 'marker', { until: 'removed', data: 7 });
     },
   },
 });
@@ -418,7 +617,123 @@ const EARLY = fake({
   },
 });
 
+/** Two abilities that ask the Storyteller the same kind of decision: one keyed only by kind, by subject, by detail. */
+const XY = [
+  { id: 'x', label: 'x' },
+  { id: 'y', label: 'y' },
+];
+const SPLIT_A = fake({
+  id: roleId('x-split-a'),
+  name: 'Split A',
+  type: 'townsfolk',
+  abilityText: 'Asks three things of one kind.',
+  night: { first: 1700 },
+  ability: {
+    resolve(ctx) {
+      const ask = (key: { kind: string; subject?: string; detail?: string }) =>
+        ctx.decide<string>({ key, title: 'Split', description: '', options: XY, default: 'x' });
+      const plain = ask({ kind: 'split' });
+      const bySubject = ask({ kind: 'split', subject: 'p' });
+      const byDetail = ask({ kind: 'split', detail: 'r' });
+      ctx.tell([`${plain} ${bySubject} ${byDetail}`]);
+    },
+  },
+});
+const SPLIT_B = fake({
+  id: roleId('x-split-b'),
+  name: 'Split B',
+  type: 'townsfolk',
+  abilityText: 'Asks one thing of the same kind.',
+  night: { first: 1701 },
+  ability: {
+    resolve: (ctx) =>
+      ctx.tell([
+        ctx.decide<string>({ key: { kind: 'split' }, title: 'Split', description: '', options: XY, default: 'x' }),
+      ]),
+  },
+});
+
+const PROMPTER = fake({
+  id: roleId('x-prompter'),
+  name: 'Prompter',
+  type: 'townsfolk',
+  abilityText: 'When a player is nominated, the Storyteller may have them die.',
+  ability: {
+    onDayEvent(ctx, e) {
+      if (e.kind !== 'nomination') return;
+      ctx.prompt({
+        kind: 'smite',
+        subject: e.nominee,
+        title: `Smite ${ctx.name(e.nominee)}?`,
+        description: 'The Prompter asks.',
+        options: [
+          { id: 'yes', label: 'Yes' },
+          { id: 'no', label: 'No' },
+        ],
+      });
+    },
+    onPrompt(ctx, kind, subject, option) {
+      if (kind === 'smite' && option === 'yes' && subject) ctx.forceKill(subject as PlayerId, 'smite');
+    },
+  },
+});
+
+const SELF_AWARE = fake({
+  id: roleId('x-self-aware'),
+  name: 'Self-aware',
+  type: 'townsfolk',
+  abilityText: 'Each night, you may choose a player. Learn whether you chose, and what is wrong with you.',
+  night: { first: 1700, other: 1700 },
+  ability: {
+    picker: (ctx) => ({
+      title: 'Self-aware',
+      prompt: 'Choose, or decline.',
+      allowDecline: true,
+      fields: [{ kind: 'player', label: 'Player', options: ctx.seated }],
+    }),
+    resolve(ctx) {
+      ctx.tell([`${ctx.chose ? 'chose' : 'did not choose'} ${ctx.choice.length}`, ...ctx.causes]);
+    },
+  },
+});
+
+const CASTER = fake({
+  id: roleId('x-caster'),
+  name: 'Caster',
+  type: 'townsfolk',
+  abilityText: 'You start knowing which characters the evil players are, or that there are none.',
+  night: { first: 1800 },
+  ability: {
+    resolve(ctx) {
+      const evil = ctx.seated.filter((id) => ctx.alignmentOf(id) === 'evil' && ctx.character(id) !== null);
+      ctx.inform({ truth: characters(evil.map((id) => ctx.character(id) as RoleId)) });
+    },
+  },
+});
+
 const scriptOf = (...ids: RoleId[]) => ({ extra: ids as string[] });
+// Two answers dusk reads, so the night waits for both: one with a heading of its own, one under the role's name.
+const WAITER = fake<{ answered: boolean }>({
+  id: roleId('x-waiter'),
+  name: 'Waiter',
+  type: 'townsfolk',
+  abilityText: 'Each day, the Storyteller says who you served.',
+  initialState: () => ({ answered: false }),
+  ability: {
+    dayActions: (ctx) =>
+      ctx.state.answered
+        ? []
+        : [
+            { action: 'served', title: 'Who was served?', prompt: 'Who?', blocksNight: true, fields: [] },
+            { action: 'tipped', prompt: 'Who tipped?', blocksNight: true, fields: [] },
+          ],
+    applyDayAction(ctx) {
+      ctx.setState({ answered: true });
+      return { summary: 'Served.', effective: true };
+    },
+  },
+});
+
 const five = { b: 't1', c: 'd1', d: 't2', e: 't3' };
 
 describe('mechanics', () => {
@@ -431,6 +746,31 @@ describe('mechanics', () => {
     expect([...s.state.abilities.values()].some((x) => x.roleId === 'x-mutant' && x.activeUntil !== 'removed')).toBe(
       true,
     );
+    // Their new character acts later the same night, unless the change says it starts the next night.
+    expect(
+      scene({ a: COUNTER_NOW, ...five })
+        .start()
+        .truth('b'),
+    ).toEqual(['You counted 3.']);
+    expect(
+      scene({ a: COUNTER_LATER, ...five })
+        .start()
+        .truth('b'),
+    ).toEqual([]);
+    // An ability someone else gave them is theirs whatever character they become.
+    const given = scene({ a: DONOR, b: ONE_CHANGER, c: 't1', d: 'd1', e: 't2' }).start().nextNight();
+    expect(given.character('c')).toBe('x-mutant');
+    expect(given.truth('c')).toEqual(['I really can']);
+  });
+
+  it('a Minion who becomes the Demon keeps what they gained, and what their old ability did stays done', () => {
+    const s = scene({ a: DONOR, b: PASSER, c: SPOILER, d: 't1', e: 't2' }).start().nextNight().dawn();
+    expect(s.character('c')).toBe('x-passer');
+    const held = [...s.state.abilities.values()].filter(
+      (x) => x.holder.kind === 'player' && x.holder.id === pid('c') && x.activeUntil !== 'removed',
+    );
+    expect(held.map((x) => x.roleId).sort()).toEqual([SEER, PASSER].sort());
+    expect(s.impaired('d')).toBe(true);
   });
 
   it('alignment change', () => {
@@ -455,20 +795,80 @@ describe('mechanics', () => {
     expect(m.g.grimoire().players.find((p) => p.id === pid('b'))?.isDemon).toBe(true);
   });
 
+  it('a condition keeps what its ability stored on it', () => {
+    expect(
+      scene({ a: MARKER, ...five })
+        .start()
+        .nextNight()
+        .truth('a'),
+    ).toEqual(['Marked 7']);
+  });
+
+  it('a result under its own heading, unless the ability is hidden under another name', () => {
+    expect(
+      scene({ a: HERALD, ...five })
+        .start()
+        .row('a').title,
+    ).toBe('A sign');
+    expect(
+      scene({ a: HERALD_GIVER, ...five }, { extra: [HERALD] })
+        .start()
+        .row('a').title,
+    ).toBe('Herald Giver');
+  });
+
   it('believed-only ability', () => {
     const s = scene({ a: IMAGINER, ...five }).start();
     expect(s.truth('a')).toEqual(['I only think so']);
+    // The Review tab says why their answer need not be the truth.
+    expect(s.row('a')).toMatchObject({ impaired: true, causes: ['perceived only'] });
+    // A character that thinks it is another whose ability does nothing.
+    const dream = scene({ a: DREAMER, ...five }, { believed: { a: 'empath' } });
+    const believed = [...dream.state.abilities.values()].find((x) => x.roleId === 'empath');
+    expect(believed?.perceivedOnly).toBe(true);
   });
 
   it('abilities with no player holder', () => {
     const s = scene({ a: 't4', ...five }, scriptOf(FABLED, LORIC));
     s.g.st({ type: 'set_storyteller_characters', roleIds: [FABLED, LORIC] });
-    s.start().nextNight().dawn();
+    // Their cards go to the phones with the script's, even when the script does not name them.
+    s.g.st({ type: 'set_script', roleIds: s.state.script.filter((r) => r !== FABLED && r !== LORIC) });
+    expect(catalog(s.state).filter((c) => c.roleId === FABLED || c.roleId === LORIC)).toHaveLength(2);
+    s.start().nextNight();
+    expect(s.res.results.filter((r) => r.roleId === FABLED)).toEqual([]);
+    s.dawn();
     expect((s.state.abilities.get(s.ability(FABLED))?.state as { ran: number }).ran).toBe(2);
     const error = s.g.rejected(pid('st'), { type: 'set_storyteller_characters', roleIds: [FABLED] });
     expect(error).toBe('Loric are fixed at setup.');
     s.g.st({ type: 'set_storyteller_characters', roleIds: [LORIC] });
     expect(s.state.storytellerCharacters).toEqual([LORIC]);
+  });
+
+  it('the Storyteller holds only Fabled and Loric, each once; Loric change only before the game', () => {
+    const s = scene({ a: 't4', ...five }, scriptOf(FABLED, LORIC));
+    const held = () =>
+      [...s.state.abilities.values()]
+        .filter((x) => x.origin.kind === 'storyteller' && x.activeUntil !== 'removed')
+        .map((x) => x.roleId)
+        .sort();
+    expect(s.g.rejected(pid('st'), { type: 'set_storyteller_characters', roleIds: [FABLED, 't4' as never] })).toBe(
+      'Only Fabled and Loric are held by the Storyteller.',
+    );
+    s.g.st({ type: 'set_storyteller_characters', roleIds: [LORIC] });
+    s.g.st({ type: 'set_storyteller_characters', roleIds: [FABLED, LORIC] });
+    expect(held()).toEqual([FABLED, LORIC].sort());
+    s.g.st({ type: 'set_storyteller_characters', roleIds: [FABLED] });
+    expect(held()).toEqual([FABLED]);
+    s.g.st({ type: 'set_storyteller_characters', roleIds: [LORIC_TOO, LORIC, FABLED] });
+    s.start().nextNight().dawn();
+    const fabled = () =>
+      [...s.state.abilities.values()].find((x) => x.roleId === FABLED && x.activeUntil !== 'removed')?.state;
+    const ran = fabled();
+    expect(ran).toEqual({ ran: 2 });
+    // The same Loric, named in another order, is no change; and what is kept keeps its state.
+    s.g.st({ type: 'set_storyteller_characters', roleIds: [FABLED, LORIC, LORIC_TOO] });
+    expect(held()).toEqual([FABLED, LORIC, LORIC_TOO].sort());
+    expect(fabled()).toEqual(ran);
   });
 
   it('Travellers', () => {
@@ -542,6 +942,32 @@ describe('mechanics', () => {
     expect(seven.inbox('b').join(' ')).toContain('The Demon is');
   });
 
+  it('evil information: an evil Traveller learns the Demon under either policy, a good one does not', () => {
+    for (const policy of ['house', 'official'] as const) {
+      const s = scene(
+        { a: 'd1', b: 'm1', c: 't1', d: 't2', e: 't3', g: TRAVELLER[0] as string },
+        { evilInfoPolicy: policy },
+      );
+      s.g.st({ type: 'set_alignment', playerId: pid('g'), alignment: 'evil' });
+      s.start();
+      expect(s.inbox('g'), policy).toContain('The Demon is: a.');
+      const good = scene(
+        { a: 'd1', b: 'm1', c: 't1', d: 't2', e: 't3', g: TRAVELLER[0] as string },
+        { evilInfoPolicy: policy },
+      );
+      expect(good.start().inbox('g').join(' '), policy).not.toContain('The Demon is');
+    }
+    // A game started with no Demon: the Minion and the Traveller are told there is none.
+    const none = scene(
+      { b: 'm1', c: 't1', d: 't2', e: 't3', f: 't4', h: 't5', i: 'o1', g: TRAVELLER[0] as string },
+      { evilInfoPolicy: 'official' },
+    );
+    none.g.st({ type: 'set_alignment', playerId: pid('g'), alignment: 'evil' });
+    none.start();
+    expect(none.inbox('b')).toContain('There is no Demon in play.');
+    expect(none.inbox('g')).toContain('There is no Demon in play.');
+  });
+
   it('evil information: Teensyville hides the evil team from each other at 6 or fewer', () => {
     const six = { a: 'd1', b: 'm1', c: 'm2', d: 't1', e: 't2', f: 't3' };
     const small = scene(six, { evilInfoPolicy: 'teensyville' }).start();
@@ -590,6 +1016,13 @@ describe('mechanics', () => {
     const left = before.night.deadline as number;
     before.review();
     expect(before.night.deadline).toBe(left + 60_000);
+
+    // Not while choices are still being collected.
+    const early = ask();
+    const left0 = early.night.deadline;
+    early.g.st({ type: 'submit_for', playerId: pid('b'), actions: {} });
+    expect(early.res.questions).toHaveLength(1);
+    expect(early.night.deadline).toBe(left0);
 
     const none = scene({ a: 't1', b: 't2', c: 'd1', d: 't3', e: 't4' }).start();
     const same = none.night.deadline;
@@ -642,11 +1075,22 @@ describe('mechanics', () => {
   });
 
   it('information transform', () => {
-    const s = scene({ a: SEER, b: 't1', c: LIAR, d: 't2', e: 't3' }).start();
+    const s = scene({ a: SEER, b: 'empath', c: LIAR, d: 't2', e: 't3' }).start().review();
     const row = s.row('a');
     expect(row.truth).toEqual(['I really can']);
     expect(row.transformed).toEqual(['Twisted', 'I really can']);
     expect(row.final).toEqual(['Twisted', 'I really can']);
+    // Information it leaves alone is as it was.
+    expect(s.row('b').transformed).toBeNull();
+    expect(s.row('b').final).toEqual(s.row('b').truth);
+    // The Storyteller's own answer stands.
+    s.g.st({ type: 'override_result', resultKey: row.key, lines: ['Mine'] });
+    expect(s.row('a').final).toEqual(['Mine']);
+  });
+
+  it('two transforms build on each other', () => {
+    const s = scene({ a: SEER, b: 't1', c: LIAR, d: LIAR2, e: 't3' }).start();
+    expect(s.row('a').final).toEqual(['Twisted', 'Twisted', 'I really can']);
   });
 
   it('visibility grants', () => {
@@ -667,6 +1111,72 @@ describe('mechanics', () => {
     s.g.st({ type: 'record_broke_madness', playerId: pid('a'), ruling: 'Executed for it' });
     expect(s.state.events.at(-1)).toMatchObject({ kind: 'broke_madness', ruling: 'Executed for it' });
     expect(s.g.grimoire().story.some((e) => JSON.stringify(e).includes('broke madness'))).toBe(true);
+  });
+
+  it('prompts: a day hook asks the Storyteller, and the answer comes back to the ability', () => {
+    const s = scene({ a: PROMPTER, ...five })
+      .start()
+      .dawn();
+    s.nominate('b', 'c');
+    s.nominate('d', 'e');
+    expect(s.g.grimoire().prompts.map((q) => q.title)).toEqual(['Smite c?', 'Smite e?']);
+    expect(s.g.grimoire().prompts[0]).toMatchObject({
+      description: 'The Prompter asks.',
+      options: [{ id: 'yes' }, { id: 'no' }],
+    });
+    // Nobody but the Storyteller sees a prompt.
+    expect(JSON.stringify(s.g.view(pid('a')))).not.toContain('Smite');
+    const [first, second] = s.state.prompts;
+    expect(s.g.rejected(ST, { type: 'resolve_prompt', id: first!.id, option: 'maybe' })).toBe(
+      'That option is not available.',
+    );
+    s.g.st({ type: 'resolve_prompt', id: second!.id, option: 'yes' });
+    expect([s.alive('c'), s.alive('e')]).toEqual([true, false]);
+    s.g.st({ type: 'resolve_prompt', id: first!.id, option: 'no' });
+    expect(s.alive('c')).toBe(true);
+    expect(s.state.prompts).toEqual([]);
+    expect(s.g.rejected(ST, { type: 'resolve_prompt', id: first!.id, option: 'no' })).toBe('Already handled.');
+    // What the answer does by day counts at once: the Demon smitten, the game is over.
+    s.nominate('b', 'c');
+    s.g.st({ type: 'resolve_prompt', id: s.state.prompts[0]!.id, option: 'yes' });
+    expect(s.state.gameEnd.map((g) => g.key)).toContain('no_demon');
+  });
+
+  it('the night waits for every answer dusk reads, naming each, unless forced', () => {
+    const s = scene({ a: WAITER, ...five })
+      .start()
+      .dawn();
+    expect(s.g.rejected(ST, { type: 'start_night', force: false })).toBe(
+      'Answer this on the Day tab first, or force: Who was served?; Waiter.',
+    );
+    s.g.st({ type: 'start_night', force: true });
+    expect(s.state.phase.kind).toBe('night');
+  });
+
+  it('an ability knows whether its holder chose, declined or did nothing, and why it is not working', () => {
+    const s = scene({ a: SELF_AWARE, b: 'poisoner', c: 'd1', d: 't2', e: 't3' }).start();
+    const input = () => s.res.actors.find((x) => x.roleId === SELF_AWARE)?.input;
+    expect(s.truth('a')).toEqual(['did not choose 0']);
+    expect(input()).toBe('(no input)');
+    s.submit({ a: ['d'] });
+    expect(s.truth('a')).toEqual(['chose 1']);
+    expect(input()).toBe('d');
+    s.submit({ a: [] });
+    expect(s.truth('a')).toEqual(['chose 0']);
+    expect(input()).toBe('declined / no one');
+    s.dawn()
+      .dusk()
+      .submit({ b: ['a'], a: ['d'] });
+    expect(s.truth('a')[0]).toBe('chose 1');
+    expect(s.truth('a').slice(1).join(' ')).toMatch(/Poisoner/);
+  });
+
+  it('information that names characters, or none', () => {
+    const s = scene({ a: CASTER, b: 't1', c: 'd1', d: 'm1', e: 't3' }).start();
+    expect(s.truth('a')).toEqual(['Demon 1, Minion 1']);
+    s.g.st({ type: 'set_alignment', playerId: pid('c'), alignment: 'good' });
+    s.g.st({ type: 'set_alignment', playerId: pid('d'), alignment: 'good' });
+    expect(s.truth('a')).toEqual(['None']);
   });
 
   it('kill interception by priority, and redirect', () => {
@@ -721,11 +1231,55 @@ describe('mechanics', () => {
     expect(s.res.questions.map((q) => q.playerId)).toEqual([pid('b')]);
     expect(s.truth('a')).toEqual(['No answer yet']);
     expect(s.g.rejected(pid('st'), { type: 'publish_dawn', force: false })).toMatch(/question|answer|waiting/i);
-    expect(s.g.view(pid('b')).me.questions).toHaveLength(1);
+    // The player asked sees the question in its own words.
+    expect(s.g.view(pid('b')).me.questions).toMatchObject([{ title: 'Quizzer', prompt: 'Yes or no?' }]);
     s.answer('b', ['y']);
     expect(s.truth('a')).toEqual(['They said y']);
+    expect(s.res.questions[0]).toMatchObject({ answered: true, answer: { values: ['y'] } });
+    // Another player's answer is not the holder's choice.
+    expect(s.res.actors.find((x) => x.roleId === QUIZ)?.input).toBe('(no input)');
     s.g.st({ type: 'publish_dawn', force: false });
     expect(s.state.phase.kind).toBe('day');
+    const declined = scene({ a: QUIZ, ...five })
+      .start()
+      .answer('b', []);
+    expect(declined.truth('a')).toEqual(['They declined']);
+  });
+
+  it('several questions from one ability, to one player or more, each answered on its own', () => {
+    const s = scene({ a: MANY_QUIZ, ...five })
+      .start()
+      .review();
+    expect(s.res.questions.map((q) => [q.playerId, q.spec.title])).toEqual([
+      [pid('b'), 'First'],
+      [pid('b'), 'Second'],
+      [pid('e'), 'Before'],
+    ]);
+    const key = (title: string) => s.res.questions.find((q) => q.spec.title === title)?.key as string;
+    s.g.as(pid('b'), { type: 'answer_question', key: key('Second'), choice: { values: ['n'] } });
+    s.g.as(pid('e'), { type: 'answer_question', key: key('Before'), choice: { values: ['y'] } });
+    expect(s.truth('a')).toEqual(['- n y']);
+  });
+
+  it('a question from a hidden ability names the ability to the player asked, not the name it hides under', () => {
+    const s = scene({ a: QUIZ_GIVER, ...five }, { extra: [QUIZ] })
+      .start()
+      .review();
+    const [q] = s.res.questions;
+    expect(q).toMatchObject({ playerId: pid('b'), roleId: QUIZ });
+    expect(q?.spec.roleId).toBe(QUIZ);
+    expect(s.g.view(pid('b')).me.questions[0]?.roleId).toBe(QUIZ);
+  });
+
+  it('a picker with no legal choice can be declined, and one of rows is offered only when it has more than one', () => {
+    const s = scene({ a: PAIRS, b: SAME_PAIRS, c: THREE_ROWS, d: ONE_ROW, e: 'd1' }).start();
+    const [pairs] = s.specs('a');
+    expect(pairs).toMatchObject({ allowDecline: true, declineLabel: 'No legal choice' });
+    const [same] = s.specs('b');
+    expect(same?.allowDecline).toBe(false);
+    expect(same).not.toHaveProperty('declineLabel');
+    expect(s.specs('c')[0]?.maxRows).toBe(3);
+    expect(s.specs('d')[0]).not.toHaveProperty('maxRows');
   });
 
   it('malfunction log', () => {
@@ -776,6 +1330,26 @@ describe('decisions', () => {
     // Asked again, it comes back with the answer saved for it.
     s.decide('first', 'x');
     expect(by('only_x')?.chosen).toBe('y');
+  });
+
+  it("a decision is the asking ability's own, and one asked about another subject or detail is another", () => {
+    const s = scene({ a: SPLIT_A, b: SPLIT_B, c: 'd1', d: 't2', e: 't3' }).start().review();
+    const key = (ability: string, subject: string | null, detail: string | null) => {
+      const d = s.res.decisions.find(
+        (x) => x.key.ability === s.ability(ability) && x.key.subject === subject && x.key.detail === detail,
+      );
+      if (!d) throw new Error(`No decision for ${ability} ${subject} ${detail}`);
+      return d.key;
+    };
+    s.g.st({ type: 'decide', key: key(SPLIT_A, null, null), option: 'y' });
+    expect(s.truth('a')).toEqual(['y x x']);
+    expect(s.truth('b')).toEqual(['x']);
+    s.g.st({ type: 'decide', key: key(SPLIT_A, null, 'r'), option: 'y' });
+    s.g.st({ type: 'decide', key: key(SPLIT_B, null, null), option: 'y' });
+    expect(s.truth('a')).toEqual(['y x y']);
+    expect(s.truth('b')).toEqual(['y']);
+    s.g.st({ type: 'decide', key: key(SPLIT_A, 'p', null), option: 'y' });
+    expect(s.truth('a')).toEqual(['y y y']);
   });
 
   it('night resolution is deterministic', () => {

@@ -15,6 +15,11 @@ describe("Devil's Advocate", () => {
     expect(s.g.grimoire().dayNotices).toContain('bo does not die if executed today.');
     s.dusk();
     expect(s.specs('ann')[0]?.fields[0]?.options).not.toContain(pid('bo'));
+    // Only last night's: the night after, bo can be chosen again.
+    s.submit({ ann: ['di'] })
+      .dawn()
+      .dusk();
+    expect(s.specs('ann')[0]?.fields[0]?.options).toContain(pid('bo'));
   });
 
   it('the marked player is executed at dusk and does not die', () => {
@@ -61,5 +66,60 @@ describe("Devil's Advocate", () => {
       .dusk();
     expect(s.alive('bo')).toBe(true);
     expect([...s.state.abilities.values()].find((a) => a.roleId === ('fool' as never))?.used).toBe(false);
+  });
+  it('poisoned by the time of the execution, protects nobody', () => {
+    const s = scene(cast)
+      .start()
+      .submit({ ann: ['bo'] })
+      .dawn();
+    s.g.st({ type: 'add_condition', target: pid('ann'), condition: 'poisoned' });
+    s.execute('bo').dusk();
+    expect(s.alive('bo')).toBe(false);
+    expect(executions(s)).toEqual([[pid('bo'), true]]);
+  });
+  it('poisoned by the Pukka after choosing, protects nobody, and that is logged as a malfunction', () => {
+    const s = scene({ ...cast, cy: 'pukka' })
+      .start()
+      .submit({ ann: ['di'], cy: ['ann'] })
+      .dawn();
+    expect(s.g.grimoire().dayNotices).toContain('di does not die if executed today.');
+    s.execute('di').dusk();
+    expect(s.alive('di')).toBe(false);
+    const failed = s.state.events.find((e) => e.kind === 'malfunction' && e.playerId === pid('ann'));
+    expect(failed).toMatchObject({ detail: "Devil's Advocate protection failed" });
+  });
+  it('poisoned when choosing, protects nobody the next day', () => {
+    const s = scene({ ...cast, di: 'poisoner' })
+      .start()
+      .submit({ di: ['ann'], ann: ['bo'] })
+      .dawn();
+    expect(s.g.grimoire().dayNotices).not.toContain('bo does not die if executed today.');
+    s.execute('bo').dusk();
+    expect(s.alive('bo')).toBe(false);
+  });
+  it('saves only from execution: not from the Demon that night, nor a Slayer by day', () => {
+    const night = scene({ ...cast, cy: 'imp' })
+      .start()
+      .dawn()
+      .dusk()
+      .submit({ ann: ['bo'], cy: ['bo'] })
+      .dawn();
+    expect(night.alive('bo')).toBe(false);
+    const shot = scene({ ...cast, cy: 'imp', di: 'slayer' })
+      .start()
+      .submit({ ann: ['cy'] })
+      .dawn();
+    shot.act('slayer', 'shoot', ['cy']);
+    expect(shot.alive('cy')).toBe(false);
+  });
+  it('dead by the time of the execution, protects nobody', () => {
+    const s = scene(cast)
+      .start()
+      .submit({ ann: ['bo'] })
+      .dawn()
+      .kill('ann')
+      .execute('bo')
+      .dusk();
+    expect(s.alive('bo')).toBe(false);
   });
 });

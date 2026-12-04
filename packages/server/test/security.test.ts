@@ -1,8 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { connect as dialTcp } from 'node:net';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROTOCOL_VERSION } from '@ct/protocol';
+import { WebSocket } from 'ws';
 import { ENGINE_VERSION } from '@ct/rules';
 import { cookieHeader, SESSION_SECONDS, SESSIONS_PER_PLAYER, Sessions } from '../src/auth/sessions';
 import { assertSafe, DEFAULT_LIMITS, loadConfig, StartupRefused } from '../src/config';
@@ -147,6 +149,19 @@ describe('sockets', () => {
     expect(originAllowed('not a url', 'x', [])).toBe(false);
   });
 
+  it('are opened at /ws only', async () => {
+    const h = await up();
+    const { cookie } = await connect(h, 'Ann');
+    const at = (where: string) =>
+      new Promise<number>((resolve, reject) => {
+        const ws = new WebSocket(`ws://${h.host}${where}`, { headers: { origin: h.base, cookie } });
+        ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+        ws.once('open', () => reject(new Error(`opened at ${where}`)));
+      });
+    expect(await at('/ws/x')).toBe(404);
+    expect(await at('/api/ws')).toBe(404);
+  });
+
   it('reject a missing or forged session', async () => {
     const h = await up();
     await expect(open(h, { origin: h.base })).rejects.toThrow('401');
@@ -217,6 +232,34 @@ describe('sockets', () => {
     expect(h.app.hub.socketCount()).toBe(30);
   });
 
+  it('drop a phone that stops answering pings, and keep one that answers', async () => {
+    const h = await up(testConfig({}, { heartbeatMs: 30, heartbeatMisses: 2 }));
+    const answers = await connect(h, 'Ann');
+    const silent = new Client(
+      new WebSocket(`ws://${h.host}/ws`, {
+        headers: { origin: h.base, cookie: (await join(h, 'Bo')).cookie!.split(';')[0]! },
+        perMessageDeflate: false,
+        autoPong: false,
+      }),
+      'bo',
+      '',
+    );
+    await silent.until((v) => !!v);
+    const code = await new Promise<number>((r) => silent.ws.once('close', r));
+    expect(code).toBe(1006);
+    expect(answers.ws.readyState).toBe(WebSocket.OPEN);
+    await vi.waitFor(() => expect(h.app.hub.socketCount()).toBe(1));
+  });
+
+  it('ignore a message that is not JSON, and go on answering', async () => {
+    const h = await up();
+    const a = await connect(h, 'Ann');
+    a.ws.send('{not json');
+    a.ws.send(JSON.stringify({ v: PROTOCOL_VERSION, type: 'ping' }));
+    await vi.waitFor(() => expect(a.raw.filter((m) => m.includes('"pong"'))).toHaveLength(1));
+    expect(a.raw.filter((m) => m.includes('"ack"') || m.includes('"reload"'))).toEqual([]);
+  });
+
   it('drop an oversized frame', async () => {
     const h = await up();
     const a = await connect(h, 'Ann');
@@ -274,6 +317,12 @@ describe('addresses and limits', () => {
     expect(clientIp('::ffff:9.9.9.9', '1.2.3.4', ['172.18.0.2'])).toBe('9.9.9.9');
     expect(clientIp('::ffff:172.18.0.2', '1.2.3.4', ['172.18.0.2'])).toBe('1.2.3.4');
     expect(clientIp('172.18.0.2', undefined, ['172.18.0.2'])).toBe('172.18.0.2');
+    // Caddy appends; the first address is the client's. A header sent twice counts once, the first.
+    expect(clientIp('172.18.0.2', ' 1.2.3.4 , 5.6.7.8', ['172.18.0.2'])).toBe('1.2.3.4');
+    expect(clientIp('172.18.0.2', ['::ffff:1.2.3.4', '5.6.7.8'], ['172.18.0.2'])).toBe('1.2.3.4');
+    expect(clientIp('172.18.0.2', ', 5.6.7.8', ['172.18.0.2'])).toBe('172.18.0.2');
+    // A socket already gone has no address: all such share one key, and none is a trusted proxy.
+    expect(clientIp(undefined, '1.2.3.4', ['172.18.0.2'])).toBe('unknown');
   });
 
   it('ignores a spoofed header from a peer that is not Caddy', async () => {
@@ -317,12 +366,31 @@ describe('addresses and limits', () => {
     expect(statuses).toEqual([200, 200, 429, 429]);
   });
 
-  it('buckets refill and forget idle keys', () => {
+  it('a bucket refills at its rate, up to its size', () => {
     const b = new TokenBucket(1, 2, 0);
     expect([b.take(0), b.take(0), b.take(0), b.take(1000)]).toEqual([true, true, false, true]);
+  });
+
+  it('a full map of buckets forgets the idle keys, or all of them when none is idle', () => {
+    // Room for two, both in use: all are forgotten, so the emptied bucket comes back full.
     const m = new BucketMap(1, 1, 2);
-    for (const k of ['a', 'b', 'c', 'd']) expect(m.take(k, 0)).toBe(true);
-    expect(m.take('d', 0)).toBe(false);
+    m.take('a', 0);
+    m.take('b', 0);
+    expect(m.take('a', 0)).toBe(false);
+    expect(m.take('c', 0)).toBe(true);
+    expect(m.take('a', 0)).toBe(true);
+    // Idle is longer than a refill: half a second, at two a second with room for one.
+    const kept = new BucketMap(2, 1, 2);
+    kept.take('idle', 0);
+    kept.take('busy', 501);
+    kept.take('new', 501);
+    expect(kept.take('busy', 501)).toBe(false);
+    // Exactly a refill is not idle yet, so nothing was idle and everything went.
+    const cleared = new BucketMap(2, 1, 2);
+    cleared.take('idle', 0);
+    cleared.take('busy', 500);
+    cleared.take('new', 500);
+    expect(cleared.take('busy', 500)).toBe(true);
   });
 });
 
@@ -335,6 +403,31 @@ describe('the site password', () => {
     b.reset('a');
     expect(b.wait('a', 1000)).toBe(0);
     expect(b.fail('a', 2000)).toBe(1000);
+  });
+
+  it('remembers a bounded number of addresses, forgetting the ones whose wait is over first', () => {
+    const b = new PasswordBackoff(1000, 60_000, 3);
+    b.fail('a', 0);
+    b.fail('b', 0);
+    b.fail('b', 0);
+    b.fail('d', 0);
+    // At 1500 the waits of a and d are over and b's is not: a and d are forgotten to make room, b keeps its count.
+    b.fail('c', 1500);
+    expect(b.wait('b', 1500)).toBe(500);
+    expect(b.fail('b', 1500)).toBe(4000);
+    expect(b.fail('a', 1500)).toBe(1000);
+    // A wait that ends this very moment is not over yet, so with no room everything goes.
+    const edge = new PasswordBackoff(1000, 60_000, 2);
+    edge.fail('a', 0);
+    edge.fail('b', 500);
+    edge.fail('c', 1000);
+    expect(edge.wait('b', 1000)).toBe(0);
+    // Every address still waiting, and no room: all are forgotten rather than grow without end.
+    const full = new PasswordBackoff(1000, 60_000, 2);
+    full.fail('a', 0);
+    full.fail('b', 0);
+    full.fail('c', 0);
+    expect([full.wait('a', 0), full.wait('b', 0), full.wait('c', 0)]).toEqual([0, 0, 1000]);
   });
 
   it('over HTTP: a wrong password waits, and never reaches the store or the engine', async () => {
@@ -392,6 +485,101 @@ describe('HTTP', () => {
     expect((await join(h, 'Di', {}, 'second')).status).toBe(200);
     expect((await join(h, 'Ed', {}, 'third')).status).toBe(503);
     expect((await join(h, 'Ed', {}, 'bad code!')).status).toBe(400);
+  });
+
+  it('/api/config tells a phone what it needs before joining, and no more', async () => {
+    const h = await up(testConfig({ sitePassword: 'hunter2', publicUrl: 'https://x.example', buildId: 'b7' }));
+    const res = await fetch(`${h.base}/api/config`);
+    expect(await res.json()).toEqual({
+      publicUrl: 'https://x.example',
+      defaultGame: 'default',
+      passwordRequired: true,
+      buildId: 'b7',
+    });
+    const open = await up();
+    expect(await (await fetch(`${open.base}/api/config`)).json()).toMatchObject({ passwordRequired: false });
+  });
+
+  it('/api/g/:code/session names the player of this cookie, in this game only', async () => {
+    const h = await up();
+    const ann = await join(h, 'Ann');
+    const cookie = ann.cookie!.split(';')[0]!;
+    const session = async (code: string, headers: Record<string, string> = { cookie }) =>
+      (await (await fetch(`${h.base}/api/g/${code}/session`, { headers })).json()) as { playerId: string | null };
+    expect(await session('default')).toEqual({ playerId: ann.body.playerId });
+    expect(await session('other')).toEqual({ playerId: null });
+    expect(await session('default', {})).toEqual({ playerId: null });
+    expect(await session('default', { cookie: 'ct_session=forged' })).toEqual({ playerId: null });
+  });
+
+  it('names: a game nobody has joined yet is empty', async () => {
+    const h = await up();
+    const res = await fetch(`${h.base}/api/g/newgame/names`);
+    expect(await res.json()).toEqual({ ok: true, players: [], hasStoryteller: false });
+    expect(h.app.games.get('newgame')).toBeUndefined();
+  });
+
+  it('join refuses a name already taken, and issues no session', async () => {
+    const h = await up();
+    await join(h, 'Ann');
+    const again = await join(h, 'ann');
+    expect(again.status).toBe(409);
+    expect(again.body.error).toContain('already taken');
+    expect(again.cookie).toBeNull();
+  });
+
+  it('rejoin needs the site password, and is rate limited like join', async () => {
+    const h = await up(testConfig({ sitePassword: 'hunter2' }, { unauthBurstPerIp: 3, unauthRatePerIp: 0.001 }));
+    const ann = await join({ ...h, password: 'hunter2' }, 'Ann');
+    const id = ann.body.playerId;
+    const wrong = await post(h, '/api/g/default/rejoin', { playerId: id, password: 'nope' });
+    expect(wrong.status).toBe(401);
+    expect(wrong.headers.get('set-cookie')).toBeNull();
+    expect((await post(h, '/api/g/default/rejoin', { playerId: id })).status).toBe(401);
+    // Three requests from this address without a session use its burst: the fourth is refused before any password.
+    const limited = await post(h, '/api/g/default/rejoin', { playerId: id, password: 'hunter2' });
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({ error: 'Too many requests. Try again shortly.' });
+  });
+
+  it('rejoin refuses a player who is not in the game', async () => {
+    const h = await up();
+    const ann = await join(h, 'Ann');
+    const other = await post(h, '/api/g/elsewhere/rejoin', { playerId: ann.body.playerId });
+    expect(other.status).toBe(404);
+    expect(other.headers.get('set-cookie')).toBeNull();
+    const stranger = await post(h, '/api/g/default/rejoin', { playerId: '0123456789abcdef' });
+    expect(stranger.status).toBe(404);
+    expect(stranger.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('serves the built client: the page for any game path, fresh every time, and assets as they are', async () => {
+    const web = mkdtempSync(path.join(tmpdir(), 'ct-web-'));
+    writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>page</title>');
+    writeFileSync(path.join(web, 'app.js'), 'console.log(1)');
+    const h = await up(testConfig({ webDir: web, defaultGame: 'home' }));
+    const root = await fetch(`${h.base}/`, { redirect: 'manual' });
+    expect([root.status, root.headers.get('location')]).toEqual([302, '/g/home']);
+    for (const url of ['/g/home', '/g/other/anything']) {
+      const page = await fetch(`${h.base}${url}`);
+      expect(page.status, url).toBe(200);
+      expect(page.headers.get('cache-control'), url).toBe('no-cache');
+      expect(await page.text(), url).toContain('<title>page</title>');
+    }
+    const asset = await fetch(`${h.base}/app.js`);
+    expect(await asset.text()).toBe('console.log(1)');
+    // An unknown API or socket path is a plain 404, never the page.
+    for (const url of ['/api/nothing', '/ws/extra']) {
+      const res = await fetch(`${h.base}${url}`);
+      expect(res.status, url).toBe(404);
+      expect(await res.json(), url).toEqual({ ok: false, error: 'Not found' });
+    }
+  });
+
+  it('without a built client, serves the API only', async () => {
+    const h = await up(testConfig({ webDir: path.join(tmpdir(), 'ct-no-such-dir') }));
+    expect((await fetch(`${h.base}/`, { redirect: 'manual' })).status).toBe(404);
+    expect((await fetch(`${h.base}/healthz`)).status).toBe(200);
   });
 
   it('/api/status answers the machine itself only', async () => {

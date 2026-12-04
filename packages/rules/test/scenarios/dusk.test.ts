@@ -32,6 +32,12 @@ describe('execution at dusk', () => {
     expect(s.alive('bo')).toBe(true);
     expect(s.alive('ed')).toBe(false);
     expect(eaten(s)).toEqual(['oracle']);
+    // A later day's choice replaces only that day's: the earlier execution stays on the record.
+    s.dawn().execute('bo').execute('fi');
+    expect(executions(s).map((e) => [e.at, e.playerId])).toEqual([
+      [{ kind: 'day', n: 1 }, pid('ed')],
+      [{ kind: 'day', n: 2 }, pid('fi')],
+    ]);
   });
 
   it('"No execution" calls it off', () => {

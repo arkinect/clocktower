@@ -30,6 +30,10 @@ describe('the Philosopher choosing', () => {
     expect(options).not.toContain('philosopher');
   });
 
+  it('may wait for another night', () => {
+    expect(scene(cast).start().specs('ann')[0]).toMatchObject({ allowDecline: true, declineLabel: 'Not tonight' });
+  });
+
   it('a chosen Empath gives a result that night and every night, on night 0 or after waiting', () => {
     const early = scene(cast)
       .start()
@@ -41,6 +45,22 @@ describe('the Philosopher choosing', () => {
     s.nextNight();
     expect(result(s, 'ann', 'empath')).toBeDefined();
     expect(s.specs('ann')).toEqual([]);
+  });
+
+  it('the night says what was gained and who is drunk for it; nobody else is made drunk', () => {
+    const s = choosesOnNight1('empath', {}, { ...cast, ed: 'empath' });
+    const said = row(s, 'ann', 'philosopher')?.outcome;
+    expect(said).toContain('gains the Empath ability');
+    expect(said).toContain('ed (Empath) is drunk while the Philosopher is alive and sober');
+    expect(said).not.toContain('Reminder');
+    s.dawn();
+    expect(s.impaired('ed')).toBe(true);
+    for (const id of ['ann', 'bo', 'cy', 'di']) expect(s.impaired(id), id).toBe(false);
+  });
+
+  it('a day or passive ability comes with a reminder', () => {
+    const s = choosesOnNight1('virgin');
+    expect(row(s, 'ann', 'philosopher')?.outcome).toContain('Reminder: Virgin is a day or passive ability');
   });
 
   it('impaired, they gain nothing and spend the use', () => {
@@ -55,10 +75,17 @@ describe('the Philosopher choosing', () => {
       .submit({ ann: ['fortune_teller'] })
       .review();
     expect(s.res.questions).toMatchObject([{ playerId: pid('ann'), roleId: 'fortune_teller', answered: false }]);
-    expect(row(s, 'ann', 'fortune_teller')?.outcome).toMatch(/^waiting/);
+    expect(row(s, 'ann', 'fortune_teller')).toMatchObject({
+      outcome: expect.stringMatching(/^waiting/),
+      impaired: false,
+      causes: [],
+    });
     expect(result(s, 'ann', 'fortune_teller')).toBeUndefined();
     expect(s.g.tryAs(ST, { type: 'publish_dawn', force: false }).ok).toBe(false);
     s.answer('ann', ['bo', 'di']);
+    expect(s.res.questions).toMatchObject([
+      { playerId: pid('ann'), answered: true, answer: expect.objectContaining({ values: [pid('bo'), pid('di')] }) },
+    ]);
     expect(result(s, 'ann', 'fortune_teller')?.final[0]).toMatch(/Yes/);
     s.g.st({ type: 'publish_dawn', force: false });
     expect(s.state.phase.kind).toBe('day');
@@ -156,6 +183,10 @@ describe('the held character drunkenness', () => {
     expect(s.impaired('ed')).toBe(false);
   });
 
+  it('a dead Philosopher no longer uses the ability they gained', () => {
+    const s = choosesOnNight1('empath').dawn().execute('ann').dusk().review();
+    expect(result(s, 'ann', 'empath')).toBeUndefined();
+  });
   it('ends for good once the Philosopher dies', () => {
     const s = held();
     s.g.st({ type: 'mark_alive', playerId: as('ann'), alive: false });
@@ -374,5 +405,18 @@ describe('a gained day ability works on the day after choosing', () => {
     s.act('moonchild', 'target', ['di'], { holder: 'ann' });
     s.dusk().dawn();
     expect(s.alive('di')).toBe(false);
+  });
+  it('drunk or poisoned, gains nothing, and the choice is spent', () => {
+    // The No Dashii poisons its nearest Townsfolk: the Philosopher one way, the Virgin past the Minion and Outsider.
+    const s = scene({ ...cast, bo: 'no_dashii' })
+      .start()
+      .submit({ ann: ['empath'] })
+      .review();
+    expect(row(s, 'ann', 'philosopher')?.outcome).toContain('impaired: nothing gained');
+    s.dawn();
+    expect(s.impaired('ann')).toBe(true);
+    expect(gained(s, 'ann', 'empath')).toBe(false);
+    s.dusk();
+    expect(s.specs('ann')).toEqual([]);
   });
 });

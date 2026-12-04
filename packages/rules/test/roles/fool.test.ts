@@ -54,4 +54,12 @@ describe('Fool', () => {
       .dusk();
     expect(s.alive('ann')).toBe(false);
   });
+  it('does not survive the Assassin, whose kill nothing stops', () => {
+    const s = scene({ ...cast, di: 'assassin' })
+      .start()
+      .nextNight()
+      .submit({ di: ['ann'] })
+      .dawn();
+    expect(s.alive('ann')).toBe(false);
+  });
 });

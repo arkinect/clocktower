@@ -68,6 +68,10 @@ describe('writing a script file', () => {
     ]);
   });
 
+  it('writes a character it has no card for by its id', () => {
+    expect(buildScript(['imp', 'legion'] as RoleId[], settings, catalog).slice(1)).toEqual(['imp', 'legion']);
+  });
+
   it('reads back as what was written', () => {
     expect(parse(buildScript(script, settings, catalog))).toEqual({ ok: true, roles: script, ignored: 0, settings });
   });
@@ -147,6 +151,16 @@ describe('reading a script file', () => {
     ] as const) {
       expect(parseScript(text, catalog).ok, name).toBe(false);
     }
+  });
+
+  it('takes a file right at its limits: as many entries, and as much text, as allowed', () => {
+    expect(parseScript(JSON.stringify(Array(MAX_ENTRIES).fill('imp')), catalog).ok).toBe(true);
+    const text = JSON.stringify(['imp', 'x']);
+    expect(parseScript(JSON.stringify(['imp', 'x'.repeat(MAX_BYTES - text.length + 1)]), catalog).ok).toBe(true);
+  });
+
+  it('reads our field with no settings in it as no settings', () => {
+    expect(parse([meta({ version: 1 }), 'imp'])).toEqual({ ok: true, roles: ['imp'], ignored: 0, settings: null });
   });
 
   it('says when a file comes from a newer version', () => {

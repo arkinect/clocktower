@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultScript } from '../../src';
 import { as, chosen, titles } from '../helpers/scene';
+import { TRAVELLER } from '../helpers/plain';
 import { scene, ST } from '../scenario';
 import { pid } from '../helpers/game';
 
@@ -47,12 +48,33 @@ describe('play again', () => {
     expect(s.state.script).toEqual(before.script);
     expect(s.state.seats).toEqual(before.seats);
     for (const p of [...s.state.players.values()]) {
-      expect(p).toMatchObject({ character: null, hasSeenRole: false, life: { alive: true, ghostVoteUsed: false } });
+      expect(p).toMatchObject({
+        character: null,
+        alignment: 'good',
+        self: { character: null, alignment: 'good' },
+        hasSeenRole: false,
+        life: { alive: true, ghostVoteUsed: false },
+      });
     }
     expect(s.state.conditions).toEqual([]);
     expect(s.state.events).toEqual([]);
     expect(s.state.abilities).toEqual(new Map());
     expect(s.g.view(as('cy')).me.messages).toEqual([]);
+  });
+
+  it('Travellers go: no seat, and no place in the seating the phones show; nobody keeps a history', () => {
+    const s = scene({ ...cast, vi: TRAVELLER[0] as string, wu: TRAVELLER[0] as string });
+    s.g.st({ type: 'publish_seating' });
+    s.start().dawn();
+    s.g.st({ type: 'remove_traveller', playerId: as('wu') });
+    s.g.st({ type: 'play_again' });
+    expect(s.state.seats.map((x) => x.playerId)).toEqual(Object.keys(cast).map(as));
+    const seats = s.g.view(as('ann')).players.map((p) => [p.name, p.seat]);
+    expect(seats.filter(([n]) => n === 'vi' || n === 'wu')).toEqual([
+      ['vi', null],
+      ['wu', null],
+    ]);
+    expect([...s.state.players.values()].map((p) => p.history)).toEqual([...s.state.players.values()].map(() => []));
   });
 
   it('once ended by hand, with the winner the Storyteller gave', () => {
@@ -118,5 +140,17 @@ describe('New game (erase)', () => {
     s.g.st({ type: 'new_game' });
     s.g.as(null, { type: 'join', id: pid('zed'), name: 'Zed', rolePreference: 'none', wantsStoryteller: true });
     expect(s.state.storytellerId).toBe(pid('zed'));
+  });
+});
+
+describe('the Storyteller setting a condition by hand', () => {
+  it('takes effect at once, and taking it off ends it', () => {
+    const s = scene(cast).start().dawn();
+    s.g.st({ type: 'add_condition', target: pid('cy'), condition: 'poisoned' });
+    expect(s.impaired('cy')).toBe(true);
+    const c = s.state.conditions.find((x) => x.target === pid('cy') && x.type === 'poisoned');
+    s.g.st({ type: 'remove_condition', conditionId: c!.id });
+    expect(s.impaired('cy')).toBe(false);
+    expect(s.state.conditions.filter((x) => x.target === pid('cy'))).toEqual([]);
   });
 });

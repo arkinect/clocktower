@@ -1,5 +1,6 @@
 import type { RoleId } from '@ct/protocol';
 import { describe, expect, it } from 'vitest';
+import { findRole } from '../../src';
 import { TRAVELLER } from '../helpers/plain';
 import { scene } from '../scenario';
 import { pid } from '../helpers/game';
@@ -22,7 +23,11 @@ describe('Imp', () => {
       .review();
     expect(s.hasDecision('starpass')).toBe(false);
     expect(s.res.actors.find((a) => a.playerId === pid('ann'))?.outcome).toContain('ed becomes the Imp');
-    expect(s.res.notices.filter((n) => n.title === 'You are now the Imp').map((n) => n.playerId)).toEqual([pid('ed')]);
+    const told = s.res.notices.filter((n) => n.title === 'You are now the Imp');
+    expect(told.map((n) => n.playerId)).toEqual([pid('ed')]);
+    // What the Imp does, and what a Demon learns.
+    expect(told[0]?.lines[0]).toBe(findRole('imp')?.abilityText);
+    expect(told[0]?.lines).toContain('Tell your Minions who you are in person.');
     // The new Imp does not act that night.
     expect(s.res.deaths).toEqual([pid('ann')]);
     s.dawn();
@@ -59,6 +64,19 @@ describe('Imp', () => {
     expect(s.res.actors.find((a) => a.playerId === pid('ann'))?.outcome).toContain('starpass: no living Minion');
     s.dawn();
     expect([...s.state.players.values()].filter((p) => p.character === 'imp')).toHaveLength(1);
+  });
+  it('after a starpass, the new Imp wins with two left, though the old Imp is a dead Demon', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3' })
+      .start()
+      .nextNight()
+      .submit({ ann: ['ann'] })
+      .dawn();
+    expect(s.character('bo')).toBe('imp');
+    s.execute('cy')
+      .dusk()
+      .submit({ bo: ['di'] })
+      .review();
+    expect(s.res.gameEnd.map((g) => [g.key, g.winner])).toEqual([['two_left', 'evil']]);
   });
   it('a chosen player who is already dead is no death', () => {
     const s = scene(cast).start().dawn().kill('cy').dusk();

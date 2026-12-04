@@ -8,7 +8,9 @@ describe('Tea Lady', () => {
       .start()
       .nextNight()
       .submit({ di: ['ann'] })
-      .dawn();
+      .review();
+    expect(s.res.actors.map((a) => a.outcome).join(' ')).toBe('ann survives: neighbour of the Tea Lady (bo)');
+    s.dawn();
     expect(s.alive('ann')).toBe(true);
   });
   it('not when a neighbour is evil', () => {
@@ -35,5 +37,21 @@ describe('Tea Lady', () => {
     expect(s.res.malfunctions.map((m) => m.detail)).toContain('Tea Lady protection failed');
     s.dawn();
     expect(s.alive('ann')).toBe(false);
+  });
+  it('not from the Assassin, whose kill nothing stops', () => {
+    const s = scene({ ...ring, ed: 'assassin' })
+      .start()
+      .nextNight()
+      .submit({ ed: ['ann'] })
+      .dawn();
+    expect(s.alive('ann')).toBe(false);
+  });
+  it('a Marionette who only thinks she is the Tea Lady protects nobody', () => {
+    const s = scene({ ...ring, bo: 'marionette' }, { believed: { bo: 'tea_lady' } })
+      .start()
+      .nextNight()
+      .submit({ di: ['cy'] })
+      .dawn();
+    expect(s.alive('cy')).toBe(false);
   });
 });

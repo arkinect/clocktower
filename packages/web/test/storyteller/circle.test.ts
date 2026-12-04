@@ -30,4 +30,9 @@ describe('the circle of seats', () => {
       expect(seatSize(n)).toBeGreaterThan(0);
     }
   });
+
+  it('gives a lone seat the largest size', () => {
+    expect(seatSize(1)).toBe(seatSize(2));
+    expect(seatSize(1)).toBeGreaterThan(seatSize(20));
+  });
 });

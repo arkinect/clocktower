@@ -5,7 +5,8 @@ import { findRole, resolveNight, type GameStateT } from '../../src';
 import { clone } from '../../src/util/clone';
 import { autoCast, type AutoGame } from '../helpers/autoplay';
 import { pid } from '../helpers/game';
-import { MINION, TOWN } from '../helpers/plain';
+import { MINION, OUT, TOWN } from '../helpers/plain';
+import { auto } from './lib';
 
 const r = (x: string) => roleId(x);
 
@@ -24,6 +25,9 @@ const tally = <T>(n: number, draw: (seed: number) => T) => {
   }
   return out;
 };
+
+const abilityOf = (g: { state: GameStateT }, role: string) =>
+  [...g.state.abilities.values()].find((a) => a.roleId === role)?.id as never;
 
 /** Everyone presses done, and the night is in. */
 function closed(g: AutoGame, actions: Record<string, string[]> = {}) {
@@ -74,16 +78,88 @@ describe('impaired information', () => {
     closed(g, { flo: ['ann'] });
     const n = 1500;
     let honest = 0;
+    let goodLied = 0;
     for (let i = 1; i <= n; i++) {
-      const { final } = told(seeded(g, i), 'ann');
+      const { final, truth } = told(seeded(g, i), 'ann');
       const role = [...g.state.script].find((x) => final.includes(findRole(x)?.name as string)) as RoleId;
       expect(findRole(role)?.type, final).toMatch(/townsfolk|outsider/);
       expect(final).not.toMatch(/\bann\b/i);
+      expect(final).not.toContain('Grandmother');
       const real = [...g.state.players.values()].find((p) => final.toLowerCase().includes(p.name.toLowerCase()));
       if (real?.character === role) honest += 1;
+      else if (real?.alignment === 'good') goodLied += 1;
+      // Told something true, that is the truth the Review tab and the story show; otherwise there is none to show.
+      expect(truth, final).toBe(real?.character === role ? final : '(impaired: no grandchild is recorded)');
     }
     expect(honest / n).toBeGreaterThan(0.2);
     expect(honest / n).toBeLessThan(0.31);
+    // A lie may name a good player with a character they don't have.
+    expect(goodLied).toBeGreaterThan(0);
+  });
+});
+
+describe('the Godfather', () => {
+  it('drunk, is told the truth one time in four, or any wrong list of as many Outsiders or one more or fewer', () => {
+    // Three Outsiders on the script, two in play: six wrong lists.
+    const g = autoCast(
+      { ann: r('godfather'), bo: r('recluse'), cy: r('imp'), di: OUT[0] as RoleId, ed: TOWN[0] as RoleId },
+      {
+        setup(x) {
+          const script = x.state.script.filter((id) => findRole(id)?.type !== 'outsider' || id === OUT[1]);
+          x.st({ type: 'set_script', roleIds: [...script, r('recluse'), OUT[0] as RoleId] });
+          x.st({ type: 'set_setup_field', abilityId: abilityOf(x, 'godfather'), field: 'outsiders', value: '+1' });
+        },
+        open: (x) => void x.st({ type: 'add_condition', target: pid('ann'), condition: 'drunk' }),
+      },
+    );
+    closed(g);
+    const n = 1400;
+    const seen = tally(n, (i) => told(seeded(g, i), 'ann').final);
+    const truth = told(g.state, 'ann').truth;
+    expect(truth).toBe('Outsiders in play: Recluse, Out 1');
+    const lies = ['Recluse', 'Out 1', 'Out 2', 'Recluse, Out 2', 'Out 1, Out 2', 'Recluse, Out 1, Out 2'].map(
+      (x) => `Outsiders in play: ${x}`,
+    );
+    expect([...seen.keys()].filter((x) => x !== truth).sort()).toEqual(lies.sort());
+    expect((seen.get(truth) ?? 0) / n).toBeGreaterThan(0.2);
+    expect((seen.get(truth) ?? 0) / n).toBeLessThan(0.3);
+  });
+});
+
+describe('the Grandmother', () => {
+  it('is given any good player as her grandchild, the Drunk too', () => {
+    const g = autoCast(
+      { ann: r('grandmother'), bo: r('drunk'), cy: r('imp'), di: TOWN[0] as RoleId, ed: MINION[0] as RoleId },
+      { setup: (x) => void x.st({ type: 'set_believed', playerId: pid('bo'), roleId: TOWN[1] as RoleId }) },
+    );
+    closed(g);
+    const seen = tally(40, (i) => told(seeded(g, i), 'ann').final);
+    expect([...seen.keys()].sort()).toEqual([
+      'Your grandchild is bo, the Drunk.',
+      'Your grandchild is di, the Town 1.',
+    ]);
+  });
+});
+
+describe('the Balloonist', () => {
+  it('impaired, names a player of a different type from last night only about one time in four', () => {
+    const s = auto({ ann: 'balloonist', bo: 'poisoner', cy: 'imp', di: 't1', ed: 't2', flo: 'o1', gus: 't3' })
+      .night()
+      .dusk()
+      .done({ bo: ['ann'] });
+    const last = (s.g.state.abilities.get(abilityOf(s.g, 'balloonist')) as { state: { last: string | null } }).state
+      .last;
+    expect(last).not.toBeNull();
+    const n = 400;
+    let differs = 0;
+    for (let i = 1; i <= n; i++) {
+      const named = told(seeded(s.g, i), 'ann').final;
+      const p = [...s.g.state.players.values()].find((x) => x.name.toLowerCase() === named.toLowerCase());
+      expect(p, named).toBeDefined();
+      if (findRole(p?.character as RoleId)?.type !== last) differs += 1;
+    }
+    expect(differs / n).toBeGreaterThan(0.15);
+    expect(differs / n).toBeLessThan(0.35);
   });
 });
 

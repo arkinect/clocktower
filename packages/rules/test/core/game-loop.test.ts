@@ -3,6 +3,7 @@ import type { RoleId } from '@ct/protocol';
 import { replay, saveState } from '../../src';
 import { begin, cast, pid, ST, TestGame, seated } from '../helpers/game';
 import { DEMON, MINION, OUT, TOWN } from '../helpers/plain';
+import { scene } from '../scenario';
 
 const FIVE = {
   Ann: TOWN[0]!,
@@ -69,6 +70,43 @@ describe('a five-player game with ability-less characters', () => {
 
     expect(replay(g.code, g.createdAt, g.log)).toEqual(g.state);
     expect(saveState(replay(g.code, g.createdAt, g.log))).toBe(saveState(g.state));
+  });
+});
+
+describe('a suggested game end by day', () => {
+  it('is listed once however often the day is re-read, and once dismissed does not come back', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3', fi: 't4' }).start().dawn();
+    const ends = () => s.state.gameEnd.map((g) => g.key);
+    s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    expect(ends()).toEqual(['no_demon']);
+    s.g.st({ type: 'mark_alive', playerId: pid('cy'), alive: false });
+    expect(ends()).toEqual(['no_demon']);
+    s.g.st({ type: 'dismiss_game_end', key: 'no_demon' });
+    s.g.st({ type: 'mark_alive', playerId: pid('di'), alive: false });
+    expect(ends()).toEqual([]);
+  });
+});
+
+describe('a suggested game end at dawn', () => {
+  it('is not listed twice when still open from the day, and once dismissed does not come back', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3', fi: 't4' }).start().dawn();
+    const ends = () => s.state.gameEnd.map((g) => g.key);
+    s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    s.g.st({ type: 'start_night', force: true });
+    s.dawn();
+    expect(ends()).toEqual(['no_demon']);
+    s.g.st({ type: 'dismiss_game_end', key: 'no_demon' });
+    s.g.st({ type: 'start_night', force: true });
+    s.dawn();
+    expect(ends()).toEqual([]);
+  });
+});
+
+describe('a night with nobody to wake', () => {
+  it('lists nobody as acting, and logs nothing', () => {
+    const s = scene({ ann: 'imp', bo: 'm1', cy: 't1', di: 't2', ed: 't3' }).start().review();
+    expect(s.res.actors).toEqual([]);
+    expect(s.res.log).toEqual([]);
   });
 });
 

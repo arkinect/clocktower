@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { as, shootAs } from '../helpers/scene';
 import { pid } from '../helpers/game';
 import { scene, type Scene } from '../scenario';
+import { resolveNight, type GameStateT } from '../../src';
+import { clone } from '../../src/util/clone';
 
 const cast = { ann: 'mathematician', bo: 'empath', cy: 'imp', di: 'poisoner', ed: 'butler' };
 const count = (s: Scene) => {
@@ -17,6 +19,65 @@ describe('Mathematician', () => {
     expect(s.truth('ann')).toEqual(["1 player's ability worked abnormally."]);
     s.g.st({ type: 'adjust_malfunctions', add: [as('ed')], remove: [] });
     expect(s.truth('ann')).toEqual(["2 players' abilities worked abnormally."]);
+    expect(s.res.malfunctions.map((m) => m.playerId)).toEqual([pid('bo')]);
+  });
+
+  it('a poisoned player sent the truth after all has had nothing go wrong, unlike one with a confirmation or no answer', () => {
+    const s = scene(cast)
+      .start()
+      .submit({ di: ['bo'] })
+      .review();
+    s.g.st({ type: 'override_result', resultKey: s.row('bo').key, lines: s.row('bo').truth });
+    expect(count(s)).toBe(0);
+    // A confirmation has no false version: a poisoned Butler is told whom they chose, but has no master.
+    const butler = scene(cast)
+      .start()
+      .submit({ di: ['ed'], ed: ['bo'] });
+    expect(count(butler)).toBe(1);
+    // Nor has an ability that tells nothing: a poisoned Imp kills nobody.
+    const imp = scene(cast)
+      .start()
+      .nextNight()
+      .submit({ di: ['cy'], cy: ['bo'] });
+    expect(count(imp)).toBe(1);
+    expect(imp.res.deaths).toEqual([]);
+  });
+
+  it('a poisoned player sent the truth is not counted for another player told something false', () => {
+    // The Drunk who thinks they are the Clockmaker is counted (the jinx); the poisoned Empath, told the truth, is not.
+    const s = scene(
+      { ann: 'mathematician', bo: 'empath', cy: 'imp', di: 'poisoner', ed: 'drunk', fi: 't1' },
+      { believed: { ed: 'clockmaker' } },
+    )
+      .start()
+      .submit({ di: ['bo'] })
+      .review();
+    const line = s.row('bo');
+    s.g.st({ type: 'override_result', resultKey: line.key, lines: line.truth });
+    expect(s.res.malfunctions.map((m) => m.playerId)).toEqual([pid('ed')]);
+  });
+  it('a Drunk sent the truth is not counted for a poisoned Philosopher with the same ability told something false', () => {
+    const s = scene(
+      { ann: 'mathematician', bo: 'philosopher', cy: 'imp', di: 'poisoner', ed: 'drunk', fi: 't1' },
+      { believed: { ed: 'empath' } },
+    )
+      .start()
+      .submit({ bo: ['empath'], di: ['bo'] })
+      .review();
+    const line = s.row('ed');
+    s.g.st({ type: 'override_result', resultKey: line.key, lines: line.truth });
+    expect(s.res.malfunctions.map((m) => m.playerId)).toEqual([pid('bo')]);
+  });
+
+  it('a poisoned player who chooses nothing has nothing go wrong', () => {
+    const night = (choice: string[]) =>
+      scene({ ...cast, bo: 'seamstress' })
+        .start()
+        .submit({ di: ['bo'], bo: choice });
+    const declined = night([]);
+    expect(count(declined)).toBe(0);
+    expect(declined.res.malfunctions).toEqual([]);
+    expect(count(night(['cy', 'ed']))).toBe(1);
   });
 
   it('the false-value cap counts each player who could have malfunctioned', () => {
@@ -105,6 +166,26 @@ describe('Mathematician', () => {
     });
   });
 
+  it('poisoned, is told a false count: never the truth, nor more than the others whose ability can go wrong', () => {
+    // Can go wrong: the Poisoner, the Imp, and the passive Mayor and Fool. Not the Virgin, whose ability is by day.
+    const s = scene({ ann: 'mathematician', bo: 'poisoner', cy: 'imp', di: 'mayor', ed: 'fool', fi: 'virgin' })
+      .start()
+      .submit({ bo: ['ann'] })
+      .review();
+    expect(s.row('ann').truth).toEqual(["0 players' abilities worked abnormally."]);
+    expect(s.row('ann').alternatives).toHaveLength(5);
+    const told = new Set(
+      Array.from({ length: 30 }, (_, i) => {
+        const w = clone(s.state) as GameStateT;
+        if (w.phase.kind === 'night') w.phase.seed = i * 7919 + 1;
+        return resolveNight(w)
+          .results.find((r) => r.playerId === pid('ann'))
+          ?.suggested[0]?.split(' ')[0];
+      }),
+    );
+    expect([...told].sort()).toEqual(['1', '2', '3', '4']);
+  });
+
   describe.each([
     ['drunk', 'Drunk'],
     ['marionette', 'Marionette'],
@@ -135,6 +216,14 @@ describe('Mathematician', () => {
       s.g.st({ type: 'adjust_malfunctions', add: [], remove: [as('cy')] });
       expect(count(s)).toBe(0);
       expect(count(believing('seamstress').submit({ cy: [] }))).toBe(0);
+    });
+
+    it('a believed choice told only that it was made is counted', () => {
+      const s = believing('philosopher')
+        .submit({ cy: ['empath'] })
+        .review();
+      expect(s.row('cy').confirmation).toBe(true);
+      expect(s.res.malfunctions).toMatchObject([{ playerId: pid('cy'), detail: `${name}'s ability failed` }]);
     });
 
     it('the false-value cap includes them only when the believed role has a night ability', () => {

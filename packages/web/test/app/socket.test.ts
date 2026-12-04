@@ -134,6 +134,37 @@ describe('the game socket', () => {
     expect(FakeSocket.made).toHaveLength(4);
   });
 
+  it('spreads the wait by up to a quarter either way, so phones do not all come back at once', () => {
+    vi.mocked(Math.random).mockReturnValue(0);
+    latest().drop();
+    vi.advanceTimersByTime(374);
+    expect(FakeSocket.made).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.made).toHaveLength(2);
+  });
+
+  it('pays no heed to a socket it has already replaced', () => {
+    const first = latest();
+    // Back online while the first is still connecting: a new one is opened in its place.
+    window.dispatchEvent(new Event('online'));
+    expect(FakeSocket.made).toHaveLength(2);
+    first.drop();
+    expect(events.onClose).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
+    expect(FakeSocket.made).toHaveLength(2);
+  });
+
+  it('passes on an answer to a request it is not waiting for, and nothing else comes of it', async () => {
+    latest().accept();
+    const stray = { v: PROTOCOL_VERSION, type: 'ack', requestId: 'r99', ok: true };
+    latest().receive(stray);
+    expect(events.onMessage).toHaveBeenCalledWith(stray as unknown as ServerMessage);
+    const ack = socket.send(command);
+    const id = latest().sent.at(-1)?.['requestId'];
+    latest().receive({ v: PROTOCOL_VERSION, type: 'ack', requestId: id, ok: true });
+    expect(await ack).toMatchObject({ ok: true });
+  });
+
   it('never waits longer than ten seconds', () => {
     for (let i = 0; i < 8; i++) {
       latest().drop();

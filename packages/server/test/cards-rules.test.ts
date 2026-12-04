@@ -4,6 +4,7 @@ import type { Card } from '@ct/protocol';
 import {
   HAND_SIZE,
   advance,
+  bestColour,
   canPlay,
   chooseMove,
   deal,
@@ -12,6 +13,8 @@ import {
   pass,
   play,
   playable,
+  shuffle,
+  take,
   topCard,
   type Round,
 } from '../src/cards/rules';
@@ -68,6 +71,9 @@ describe('the Crazy 8s rules', () => {
       card('5', 'red', 9),
     );
     expect(play(r, 1, 4, undefined, ALL, Math.random)).toBe('It is not your turn.');
+    expect(draw(r, 1, ALL, Math.random)).toBe('It is not your turn.');
+    expect(pass(r, 1, ALL)).toBe('It is not your turn.');
+    expect(r.hands[1]).toHaveLength(1);
     expect(play(r, 0, 1, undefined, ALL, Math.random)).toBe('You cannot play that card.');
     expect(play(r, 0, 2, undefined, ALL, Math.random)).toBe('Pick a colour.');
     expect(play(r, 0, 2, 'green', ALL, Math.random)).toBeNull();
@@ -153,6 +159,14 @@ describe('the Crazy 8s rules', () => {
     expect(r.hands[2]).toHaveLength(4);
   });
 
+  it('alone at the table, a +2 is owed by nobody and the turn comes straight back', () => {
+    const filler = () => [card('1', 'green', 50), card('2', 'green', 51)];
+    const r = round([[card('draw2', 'red', 1), ...filler()], filler(), filler(), filler()], card('5', 'red', 9));
+    play(r, 0, 1, undefined, [true, false, false, false], Math.random);
+    expect([r.turn, r.owed]).toEqual([0, 0]);
+    expect(playable(r, 0).map((c) => c.id)).toEqual([]);
+  });
+
   it('with two playing, a reverse hands the turn straight back', () => {
     const filler = () => [card('1', 'green', 50), card('2', 'green', 51)];
     const r = round([[card('reverse', 'red', 1), ...filler()], filler(), filler(), filler()], card('5', 'red', 9));
@@ -190,6 +204,46 @@ describe('the Crazy 8s rules', () => {
     expect(r.deck).toHaveLength(1);
   });
 
+  it('shuffles so a card may stay where it is, and deals the first turn to any seat', () => {
+    expect(shuffle([1, 2, 3, 4], () => 0.999)).toEqual([1, 2, 3, 4]);
+    const r = deal(4, () => 0.999, 500);
+    expect(r.turn).toBe(3);
+    expect(r.nextId).toBe(608);
+  });
+
+  it('opens a new deck, with ids of its own, when deck and discard pile are both spent', () => {
+    const r = round([[card('1', 'green', 1)], [card('1', 'green', 2)], [], []], card('5', 'red', 9));
+    const drawn = take(r, 0, 2, seeded(3));
+    expect(r.hands[0]).toHaveLength(3);
+    expect(r.nextId).toBe(1108);
+    expect(drawn?.id).toBeGreaterThanOrEqual(1000);
+    expect(drawn?.id).toBeLessThan(1108);
+  });
+
+  it('a skip costs the next seat its turn; a second reverse turns play back', () => {
+    const filler = () => [card('1', 'green', 50), card('2', 'green', 51)];
+    const r = round([[card('skip', 'red', 1), ...filler()], filler(), filler(), filler()], card('5', 'red', 9));
+    play(r, 0, 1, undefined, ALL, Math.random);
+    expect(r.hit).toEqual({ seat: 1, drew: 0, missed: true });
+    const back = round(
+      [[card('reverse', 'red', 1), ...filler()], filler(), filler(), [card('reverse', 'red', 2), ...filler()]],
+      card('5', 'red', 9),
+    );
+    play(back, 0, 1, undefined, ALL, Math.random);
+    play(back, 3, 2, undefined, ALL, Math.random);
+    expect([back.dir, back.turn]).toEqual([1, 0]);
+  });
+
+  it('alone at the table, a +4 makes nobody draw', () => {
+    const filler = () => [card('1', 'green', 50), card('2', 'green', 51)];
+    const deck = [card('6', 'blue', 20), card('7', 'blue', 21), card('8', 'blue', 22), card('9', 'blue', 23)];
+    const r = round([[card('wild4', null, 1), ...filler()], filler(), filler(), filler()], card('5', 'red', 9), deck);
+    play(r, 0, 1, 'blue', [true, false, false, false], Math.random);
+    expect(r.hands[0]).toHaveLength(2);
+    expect(r.deck).toHaveLength(4);
+    expect(r.hit).toBeNull();
+  });
+
   it('gives the round to the seat that plays its last card', () => {
     const r = round([[card('9', 'red', 1)], [card('1', 'green', 2)], [], []], card('5', 'red', 9));
     play(r, 0, 1, undefined, ALL, Math.random);
@@ -211,6 +265,16 @@ describe('the bot', () => {
     const hand = [card('7', 'red', 1), card('draw2', 'blue', 2)];
     expect(chooseMove(hand, top, 'red', 2)?.card.id).toBe(2);
     expect(chooseMove([card('7', 'red', 1)], top, 'red', 2)).toBeNull();
+  });
+
+  it('plays a coloured card as it is, naming no colour', () => {
+    const hand = [card('7', 'red', 2)];
+    expect(chooseMove(hand, card('5', 'red', 9), 'red')).toEqual({ card: hand[0] });
+  });
+
+  it('counts one card of a colour as most, and on a tie takes the colour first in order', () => {
+    expect(bestColour([card('3', 'blue', 3)])).toBe('blue');
+    expect(bestColour([card('3', 'blue', 3), card('3', 'green', 4)])).toBe('green');
   });
 
   it('names the colour it holds most of when it plays a wild', () => {

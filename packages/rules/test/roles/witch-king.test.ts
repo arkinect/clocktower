@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { scene } from '../scenario';
 import { pid } from '../helpers/game';
+import { row as actor } from '../helpers/scene';
 
 const cast = { ann: 'witch_king', bo: 't1', cy: 't2', di: 'm1', ed: 't3', fi: 't4' };
 const row = (s: ReturnType<typeof scene>) => s.dayActions().find((d) => d.roleId === 'witch_king');
@@ -20,9 +21,30 @@ describe('Witch King', () => {
       ],
       distinct: true,
       allowDecline: true,
+      declineLabel: 'No one',
     });
-    s.submit({ ann: [] }).dawn();
+    s.submit({ ann: [] }).review();
+    expect(actor(s, 'ann', 'witch_king')?.outcome).toContain('chose no one: no curse, no kill');
+    s.dawn();
     expect(row(s)).toBeUndefined();
+  });
+  it('the night says who is cursed', () => {
+    const one = scene(cast)
+      .start()
+      .dawn()
+      .dusk()
+      .submit({ ann: ['bo'] })
+      .review();
+    expect(actor(one, 'ann', 'witch_king')?.outcome).toContain('bo is cursed: dies if nominated tomorrow');
+    const two = scene(cast)
+      .start()
+      .dawn()
+      .dusk()
+      .submit({ ann: ['bo', 'cy'] })
+      .review();
+    expect(actor(two, 'ann', 'witch_king')?.outcome).toContain('bo and cy are cursed: dies if nominated tomorrow');
+    // The night's record gives the choice with its mode.
+    expect(actor(two, 'ann', 'witch_king')?.input).toBe('curse: bo, cy');
   });
 
   it('a kill is tonight, as the Demon, and curses no one; they may curse the next night', () => {

@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { scene } from '../scenario';
 import { pid } from '../helpers/game';
+import { row } from '../helpers/scene';
 
 const cast = { ann: 'professor', bo: 'empath', cy: 'imp', di: 'm1', ed: 'recluse' };
 describe('Professor', () => {
+  it('does not wake on the first night', () => {
+    expect(scene(cast).start().specs('ann')).toEqual([]);
+  });
+  it('poisoned, brings nobody back, and the use is spent', () => {
+    const s = scene({ ...cast, di: 'poisoner' })
+      .start()
+      .dawn();
+    s.execute('bo')
+      .dusk()
+      .submit({ di: ['ann'], ann: ['bo'] })
+      .review();
+    expect(row(s, 'ann', 'professor')?.outcome).toContain('impaired: nothing happens, use spent');
+    expect(s.res.revived).toEqual([]);
+  });
+  it('may wait for another night', () => {
+    const s = scene(cast).start().dawn().execute('bo').dusk();
+    expect(s.specs('ann')[0]).toMatchObject({ allowDecline: true, declineLabel: 'Not tonight' });
+  });
   it('resurrects a dead Townsfolk', () => {
     const s = scene(cast).start().dawn();
     s.execute('bo')
@@ -17,6 +36,9 @@ describe('Professor', () => {
     s.g.st({ type: 'set_ghost_vote', playerId: pid('bo'), used: true });
     s.submit({ ann: ['bo'] }).dawn();
     expect(s.g.player(pid('bo')).life).toMatchObject({ alive: true, diedAt: null, ghostVoteUsed: false });
+    // Dead again, their ability is gone again.
+    s.execute('bo').dusk();
+    expect(s.truth('bo')).toEqual([]);
   });
   it('a Drunk who thinks they are a Townsfolk stays dead', () => {
     const s = scene({ ...cast, bo: 'drunk' }, { believed: { bo: 'empath' } })

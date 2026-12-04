@@ -5,6 +5,7 @@ import { deal, findRole } from '../../src';
 import { actualCounts, setupChecklist, setupWarnings, targetCounts } from '../../src/setup/rules';
 import { autoScript, table, type AutoGame } from '../helpers/autoplay';
 import { pid } from '../helpers/game';
+import { auto } from './lib';
 
 const deals = (g: AutoGame, n: number) =>
   Array.from({ length: n }, (_, i) => {
@@ -29,6 +30,25 @@ describe('the deal', () => {
       }
     }
   }, 60_000);
+
+  it('never deals the Vigormortis with the Scarlet Woman', () => {
+    const keep = ['vigormortis', 'imp', 'scarlet_woman', 'poisoner'];
+    const script = autoScript().filter((r) => {
+      const type = findRole(r)?.type;
+      return (type !== 'demon' && type !== 'minion') || keep.includes(r);
+    });
+    // Five players: the chart has no Outsider for the Vigormortis to take away, and it is dealt all the same.
+    const all = deals(table(5, script), 120).map(inPlay);
+    expect(all.some((d) => d.includes('vigormortis') && d.includes('scarlet_woman'))).toBe(false);
+    expect(all.some((d) => d.includes('vigormortis'))).toBe(true);
+    expect(all.some((d) => d.includes('scarlet_woman'))).toBe(true);
+  });
+
+  it('leaves out any character the Storyteller had held for themselves before autoplay', () => {
+    const g = table(7);
+    const s = deal({ ...g.state, storytellerCharacters: [roleId('spirit_of_ivory')] }, 1);
+    expect(s?.storytellerCharacters).toEqual([]);
+  });
 
   it('draws the characters evenly, whoever asked for what', () => {
     // With an Outsider in the chart: the Vigormortis takes one away.
@@ -99,6 +119,34 @@ describe('the deal', () => {
     expect(kinds).toContain('drunk');
   });
 
+  it('draws a red herring for a Fortune Teller gained later, by the Philosopher, from the good players', () => {
+    const s = auto(
+      { ann: 'imp', bo: 'm1', cy: 'philosopher', di: 't2', ed: 't3', flo: 't4', gus: 'o1' },
+      { setup: (g) => void g.st({ type: 'set_script', roleIds: [...g.state.script, roleId('fortune_teller')] }) },
+    );
+    s.night({ cy: ['fortune_teller'] }, { cy: ['di', 'ed'] });
+    const ft = [...s.g.state.abilities.values()].find((a) => a.roleId === 'fortune_teller');
+    const herring = (ft?.state as { setup?: { herring?: string } } | undefined)?.setup?.herring;
+    expect(['cy', 'di', 'ed', 'flo', 'gus'].map(pid)).toContain(herring);
+  });
+
+  it('draws no second red herring when a Fortune Teller in play already has one', () => {
+    const s = auto(
+      { ann: 'imp', bo: 'm1', cy: 'philosopher', di: 'fortune_teller', ed: 't3', flo: 't4', gus: 'o1' },
+      {
+        setup(g) {
+          const ft = [...g.state.abilities.values()].find((a) => a.roleId === 'fortune_teller');
+          g.st({ type: 'set_setup_field', abilityId: ft?.id as never, field: 'herring', value: pid('ed') });
+        },
+      },
+    );
+    s.night({ cy: ['fortune_teller'], di: ['ed', 'flo'] }, { cy: ['di', 'ed'] });
+    const herrings = [...s.g.state.abilities.values()]
+      .filter((a) => a.roleId === 'fortune_teller')
+      .map((a) => (a.state as { setup?: { herring?: string } } | undefined)?.setup?.herring ?? null);
+    expect(herrings).toEqual([pid('ed'), null]);
+  });
+
   it('draws the bluffs evenly, not Townsfolk only', () => {
     const types = new Set<string>();
     for (const s of deals(table(8), 60)) for (const b of s.setup.bluffs) types.add(findRole(b)?.type as string);
@@ -113,6 +161,105 @@ describe('the deal', () => {
     expect(g.console().setup.fit).toEqual(['Not enough Outsiders: 0 on the script, 1 needed.']);
     expect(g.rejected(g.steward, { type: 'deal' })).toBe('Not enough Outsiders: 0 on the script, 1 needed.');
     expect(table(4).rejected(pid('n0'), { type: 'deal' })).toBe('Autoplay needs 5 to 15 players.');
+  });
+
+  it('is refused before everyone is seated, and by a script short of two types, naming both', () => {
+    const g = table(7);
+    g.sw({ type: 'steward_seating', order: g.ids.slice(1) });
+    expect(g.rejected(g.steward, { type: 'deal' })).toBe('Seat everyone first.');
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    const short = table(8, [...type('townsfolk').slice(0, 4), ...type('minion'), roleId('imp')]);
+    const fit = short.console().setup.fit;
+    expect(fit).toHaveLength(2);
+    expect(short.rejected(short.steward, { type: 'deal' })).toBe(fit.join(' '));
+  });
+
+  it('is refused by a script with too few good characters left over for the Demon’s three bluffs', () => {
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    // Seven players: five Townsfolk and no Outsider in play, so five in play and three bluffs make eight.
+    const g = table(7, [...type('townsfolk').slice(0, 7), ...type('minion'), roleId('imp')]);
+    const fit = 'Not enough good characters for 3 bluffs: 7 on the script, 8 needed.';
+    expect(g.console().setup.fit).toEqual([fit]);
+    expect(g.rejected(g.steward, { type: 'deal' })).toBe(fit);
+    expect(table(7, [...type('townsfolk').slice(0, 8), ...type('minion'), roleId('imp')]).console().setup.fit).toEqual(
+      [],
+    );
+    // A Demon that is given no bluffs needs none.
+    if (!autoScript().includes(roleId('lil_monsta'))) throw new Error('Lil’ Monsta is not in autoplay');
+    const monsta = [...type('townsfolk').slice(0, 7), ...type('minion'), roleId('lil_monsta')];
+    expect(table(7, monsta).console().setup.fit).toEqual([]);
+  });
+
+  it('is refused for more than 15 players', () => {
+    expect(table(16).console().setup.fit).toEqual(['Autoplay needs 5 to 15 players.']);
+    expect(table(15).console().setup.fit).toEqual([]);
+  });
+
+  it('counts the Outsiders, on the script and in play, among the good characters the bluffs need', () => {
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    const evil = [...type('minion'), roleId('imp')];
+    // Eight players: five Townsfolk and an Outsider in play, and three bluffs, make nine.
+    expect(
+      table(8, [...type('townsfolk').slice(0, 6), ...type('outsider').slice(0, 2), ...evil]).console().setup.fit,
+    ).toEqual(['Not enough good characters for 3 bluffs: 8 on the script, 9 needed.']);
+    expect(
+      table(8, [...type('townsfolk').slice(0, 7), ...type('outsider').slice(0, 2), ...evil]).console().setup.fit,
+    ).toEqual([]);
+    // A Demon that is given bluffs may be drawn, beside one that is not.
+    const both = [...type('townsfolk').slice(0, 7), ...type('minion'), roleId('imp'), roleId('lil_monsta')];
+    expect(table(7, both).console().setup.fit).toEqual([
+      'Not enough good characters for 3 bluffs: 7 on the script, 8 needed.',
+    ]);
+  });
+
+  it('draws again, without failing, when a Drunk has no Townsfolk left to believe', () => {
+    const town = autoScript().filter(
+      (r) => findRole(r)?.type === 'townsfolk' && !['balloonist', 'huntsman'].includes(r),
+    );
+    const g = table(8, [...town.slice(0, 5), roleId('drunk'), roleId('goon'), roleId('poisoner'), roleId('imp')]);
+    expect(deal(g.state, 1)).toBeNull();
+  });
+
+  it("makes up the Mezepheles' word", () => {
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    const g = table(7, [...type('townsfolk'), ...type('outsider'), roleId('mezepheles'), roleId('imp')]);
+    for (const s of deals(g, 5)) {
+      const a = [...s.abilities.values()].find((x) => x.roleId === roleId('mezepheles'));
+      expect((a?.state as { setup: Record<string, string> }).setup['word']).toMatch(/^\S+$/);
+    }
+  });
+
+  it("draws Lil' Monsta's Minion from the Minions not in play, the Marionette aside, with that Minion's own choices", () => {
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    const g = table(7, [...type('townsfolk'), ...type('outsider'), ...type('minion'), roleId('lil_monsta')]);
+    const chosen = new Set<string>();
+    for (const s of deals(g, 40)) {
+      const a = [...s.abilities.values()].find((x) => x.roleId === roleId('lil_monsta'));
+      const setup = (a?.state as { setup?: Record<string, string | null> } | undefined)?.setup ?? {};
+      const minion = setup['minion'] as string;
+      expect(findRole(minion as never)?.type, minion).toBe('minion');
+      expect(minion).not.toBe('marionette');
+      expect(inPlay(s)).not.toContain(minion);
+      if (minion === 'godfather') expect(['+1', '-1']).toContain(setup['godfather:outsiders']);
+      // Only that Minion's choices are made, and the Demon's player is given no bluffs.
+      expect(Object.keys(setup).filter((k) => k !== 'minion' && !k.startsWith(`${minion}:`))).toEqual([]);
+      expect(s.setup.bluffs).toEqual([]);
+      chosen.add(minion);
+    }
+    expect(chosen).toContain('godfather');
+  });
+
+  it('says so when no legal set of characters can be drawn', () => {
+    const type = (t: string) => autoScript().filter((r) => findRole(r)?.type === t);
+    // The Godfather is the only Minion, and must add or remove an Outsider: there are none to add, and none to remove
+    // (the Balloonist, which could add one, is left out).
+    const town = type('townsfolk').filter((r) => r !== roleId('balloonist'));
+    const g = table(7, [...town, roleId('godfather'), roleId('imp')]);
+    expect(g.console().setup.fit).toEqual([]);
+    expect(deal(g.state, 1)).toBeNull();
+    expect(g.rejected(g.steward, { type: 'deal' })).toBe(
+      'No legal set of characters could be found for 7 players on this script.',
+    );
   });
 
   it('cannot be done again', () => {

@@ -45,7 +45,7 @@ export const godfather = defineRole({
   flags: { startInfo: true },
   setupRules: {
     choice: { field: 'outsiders', options: ['+1', '-1'] },
-    late: true,
+    late: 'last',
     counts(c, q) {
       if (!q.roles.includes(GODFATHER)) return;
       const d = q.field(GODFATHER, 'outsiders') === '-1' && c[1] > 0 ? -1 : 1;

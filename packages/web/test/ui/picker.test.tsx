@@ -71,12 +71,32 @@ describe('the picker', () => {
     expect(spy).toHaveBeenLastCalledWith({ k: { values: ['die'] } });
   });
 
-  it('distinct disables what another field has taken', async () => {
+  it('distinct disables what another field has taken, and never a field’s own pick', async () => {
     const second = { ...players, label: 'Second' };
     render(<Harness s={spec({ fields: [players, second], distinct: true })} spy={vi.fn()} />);
     await userEvent.selectOptions(screen.getByLabelText('First'), 'a');
-    const row = screen.getByLabelText('Second').querySelector('option[value="a"]') as HTMLOptionElement;
-    expect(row.disabled).toBe(true);
+    const option = (label: string, v: string) =>
+      screen.getByLabelText(label).querySelector(`option[value="${v}"]`) as HTMLOptionElement;
+    expect(option('Second', 'a').disabled).toBe(true);
+    expect(option('First', 'a').disabled).toBe(false);
+  });
+
+  it('without distinct, two fields may name the same player, and each is filled on its own', async () => {
+    const spy = vi.fn();
+    const second = { ...players, label: 'Second' };
+    render(<Harness s={spec({ fields: [players, second] })} spy={spy} />);
+    await userEvent.selectOptions(screen.getByLabelText('Second'), 'a');
+    expect(spy).toHaveBeenLastCalledWith({ k: { values: ['', 'a'] } });
+    const again = screen.getByLabelText('First').querySelector('option[value="a"]') as HTMLOptionElement;
+    expect(again.disabled).toBe(false);
+  });
+
+  it('heads the fields with the prompt, or names them by the title when there is none', () => {
+    render(<Harness s={spec({})} spy={vi.fn()} />);
+    expect(screen.getByRole('group').querySelector('legend')?.textContent).toBe('Choose');
+    cleanup();
+    render(<Harness s={spec({ prompt: '', title: 'Cannibal' })} spy={vi.fn()} />);
+    expect(screen.getByRole('group', { name: 'Cannibal' }).querySelector('legend')).toBeNull();
   });
 
   it('decline clears the picks and uses the label the server sent', async () => {
@@ -103,7 +123,12 @@ describe('the picker', () => {
       const spy = vi.fn();
       render(<Harness s={rows} spy={spy} />);
       expect(screen.queryByLabelText('Player 2')).toBeNull();
+      expect(screen.getByText('1 of 2')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
       await userEvent.selectOptions(screen.getByLabelText('Player 1'), 'a');
+      expect((screen.getByLabelText('Player 1') as HTMLSelectElement).value).toBe('a');
+      // A row half filled in can be removed already.
+      expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
       expect(spy).toHaveBeenLastCalledWith({ k: { values: ['a', ''] } });
       expect(screen.queryByLabelText('Player 2')).toBeNull();
       await userEvent.selectOptions(screen.getByLabelText('Character 1'), 'imp');
@@ -111,6 +136,23 @@ describe('the picker', () => {
       await userEvent.selectOptions(screen.getByLabelText('Character 2'), 'monk');
       expect(spy).toHaveBeenLastCalledWith({ k: { values: ['a', 'imp', 'b', 'monk'] } });
       expect(screen.queryByLabelText('Player 3')).toBeNull();
+      expect(screen.getByText('2 of 2')).toBeTruthy();
+      // A character may be named in two rows; only players are kept apart. A row's own player is not greyed.
+      const option = (label: string, v: string) =>
+        screen.getByLabelText(label).querySelector(`option[value="${v}"]`) as HTMLOptionElement;
+      expect(option('Character 2', 'imp').disabled).toBe(false);
+      expect(option('Player 2', 'b').disabled).toBe(false);
+      // Removing the first row keeps the second.
+      await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0] as HTMLElement);
+      expect(spy).toHaveBeenLastCalledWith({ k: { values: ['b', 'monk'] } });
+    });
+
+    it('without distinct, a player may be in two rows', async () => {
+      render(<Harness s={{ ...rows, distinct: false }} spy={vi.fn()} />);
+      await userEvent.selectOptions(screen.getByLabelText('Player 1'), 'a');
+      await userEvent.selectOptions(screen.getByLabelText('Character 1'), 'imp');
+      const option = screen.getByLabelText('Player 2').querySelector('option[value="a"]') as HTMLOptionElement;
+      expect(option.disabled).toBe(false);
     });
 
     it('a player in another row is greyed out, and Remove takes a row away', async () => {
@@ -157,11 +199,34 @@ describe('modes', () => {
   it('declining leaves no mode, and picking one again takes the decline back', async () => {
     const spy = vi.fn();
     render(<Harness s={either} spy={spy} />);
+    await userEvent.selectOptions(screen.getByLabelText('Player 1'), 'a');
     await userEvent.click(screen.getByLabelText('No one'));
     expect(spy).toHaveBeenLastCalledWith({ k: { decline: true, values: [] } });
+    expect((screen.getByLabelText('Player 1') as HTMLSelectElement).value).toBe('');
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
     expect([pressed('Curse'), pressed('Kill')]).toEqual(['false', 'false']);
     await userEvent.click(screen.getByRole('button', { name: 'Kill' }));
     expect(spy).toHaveBeenLastCalledWith({ k: { mode: 'kill', values: [] } });
+  });
+
+  it('keeps the whole rows that fit a mode switched to', async () => {
+    const pair = spec({
+      fields: [
+        { ...players, label: 'Player' },
+        { ...roles, label: 'Character' },
+      ],
+      modes: [
+        { id: 'many', label: 'Many', maxRows: 2 },
+        { id: 'one', label: 'One' },
+      ],
+    });
+    const spy = vi.fn();
+    render(<Harness s={pair} spy={spy} />);
+    await userEvent.selectOptions(screen.getByLabelText('Player 1'), 'a');
+    await userEvent.selectOptions(screen.getByLabelText('Character 1'), 'imp');
+    await userEvent.selectOptions(screen.getByLabelText('Player 2'), 'b');
+    await userEvent.click(screen.getByRole('button', { name: 'One' }));
+    expect(spy).toHaveBeenLastCalledWith({ k: { mode: 'one', values: ['a', 'imp'] } });
   });
 
   it('a choice is complete for its own mode', () => {
@@ -207,5 +272,6 @@ describe('choiceComplete', () => {
     expect(optionText(players, 'zz', names)).toBe('zz');
     expect(optionText(roles, 'zz', names)).toBe('zz');
     expect(optionText(answers, 'zz', names)).toBe('zz');
+    expect(optionText({ kind: 'option', label: 'Bare', options: ['yes'] }, 'yes', names)).toBe('yes');
   });
 });

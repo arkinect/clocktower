@@ -29,8 +29,11 @@ describe('Scarlet Woman', () => {
   it('the Demon marked dead with the Dead button: the same handover at Start Night', () => {
     const s = scene(cast).start().dawn();
     s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    // The game does not end for want of a Demon while she is about to take over.
+    expect(s.state.gameEnd).toEqual([]);
     s.dusk();
     expect(s.character('bo')).toBe('imp');
+    expect(s.state.gameEnd).toEqual([]);
   });
   it('with a Mastermind: she takes over, and there is no extra day', () => {
     const s = scene({ ...cast, cy: 'mastermind' })
@@ -40,12 +43,48 @@ describe('Scarlet Woman', () => {
     expect(s.character('bo')).toBe('imp');
     expect(mastermind(s)).toBeNull();
   });
+  it('with exactly 5 alive, she takes over', () => {
+    const s = scene({ ann: 'imp', bo: 'scarlet_woman', cy: 't1', di: 't2', ed: 't3' })
+      .start()
+      .dawn()
+      .execute('ann')
+      .dusk();
+    expect(s.character('bo')).toBe('imp');
+  });
+  it('not when she is dead, or dies later that day', () => {
+    const before = scene(cast).start().dawn().execute('bo').dusk().dawn();
+    before.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    before.dusk();
+    expect(before.character('bo')).toBe('scarlet_woman');
+    const after = scene(cast).start().dawn();
+    after.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    after.g.st({ type: 'mark_alive', playerId: pid('bo'), alive: false });
+    after.dusk();
+    expect(after.character('bo')).toBe('scarlet_woman');
+    // Nor when the Demon dies at night after her: the Godfather kills the Imp.
+    const night = scene(
+      { ann: 'imp', bo: 'scarlet_woman', cy: 'godfather', di: 'recluse', ed: 't1', fi: 't2', gu: 't3' },
+      { fields: { godfather: { outsiders: '+1' } } },
+    )
+      .start()
+      .dawn()
+      .execute('bo');
+    night.g.st({ type: 'mark_alive', playerId: pid('di'), alive: false });
+    night
+      .dusk()
+      .submit({ cy: ['ann'] })
+      .decide('godfather_trigger', 'yes')
+      .dawn();
+    expect(night.alive('ann')).toBe(false);
+    expect(night.character('bo')).toBe('scarlet_woman');
+  });
   it.each([
     ['4 alive', { ann: 'imp', bo: 'scarlet_woman', cy: 't1', di: 't2' }],
     ['4 alive and a Traveller', { ann: 'imp', bo: 'scarlet_woman', cy: 't1', di: 't2', vi: TRAVELLER[0] as string }],
   ])('not with %s', (_name, chars) => {
     const s = scene(chars).start().dawn().execute('ann').dusk();
     expect(s.character('bo')).toBe('scarlet_woman');
+    expect(s.winners()).toEqual(['good']);
   });
   it('not when she is poisoned as the Demon dies', () => {
     const s = scene({ ...cast, cy: 'poisoner' })
@@ -53,6 +92,15 @@ describe('Scarlet Woman', () => {
       .submit({ cy: ['bo'] })
       .dawn();
     s.execute('ann').dusk();
+    expect(s.character('bo')).toBe('scarlet_woman');
+  });
+  it('poisoned after the Demon dies by day, not at that dusk nor any after', () => {
+    const s = scene(cast).start().dawn();
+    s.g.st({ type: 'mark_alive', playerId: pid('ann'), alive: false });
+    s.g.st({ type: 'add_condition', target: pid('bo'), condition: 'poisoned' });
+    s.dusk();
+    expect(s.character('bo')).toBe('scarlet_woman');
+    s.dawn().dusk();
     expect(s.character('bo')).toBe('scarlet_woman');
   });
 });

@@ -31,7 +31,24 @@ const pending = (s: Scene, id: string) =>
 const phoneText = (s: Scene, id: string) =>
   JSON.stringify({ ...s.g.view(as(id)), catalog: undefined, script: undefined });
 
+/** What the Storyteller's grimoire says the Cannibal ate. */
+const ate = (s: Scene) =>
+  s.g
+    .grimoire()
+    .players.find((p) => p.id === pid('ann'))
+    ?.abilities.find((a) => a.roleId === 'cannibal')?.summary;
+
 describe('Cannibal eats', () => {
+  it('the grimoire says what they ate, and whether it is false', () => {
+    const s = day1();
+    expect(ate(s)).toEqual([]);
+    s.execute('di').dusk().dawn();
+    expect(ate(s)).toEqual(['Ate: Empath']);
+    s.execute('cy');
+    s.act('cannibal', 'fake_eat', ['sailor']);
+    s.dusk().dawn();
+    expect(ate(s)).toEqual(['Ate: Sailor (false information)']);
+  });
   it('a good executee: their ability from the next night, titled "Cannibal", never named to the phone', () => {
     const s = day1().execute('di').dusk();
     expect(s.row('ann')).toMatchObject({ title: 'Cannibal', roleId: 'empath', impaired: false });
@@ -72,6 +89,24 @@ describe('Cannibal eats', () => {
     expect(eatenRoles(t)).toEqual([]);
   });
 
+  it('eating the Drunk makes nobody drunk: that is being the Drunk, not an ability to gain', () => {
+    const s = day1({ ...cast, fi: 'drunk' }, { believed: { fi: 't1' } })
+      .execute('fi')
+      .dusk();
+    expect(eatenRoles(s)).toEqual(['drunk']);
+    expect(s.impaired('ann')).toBe(false);
+  });
+
+  it('eating the same character again keeps it: still the ability they ate', () => {
+    const s = day1({ ...cast, fi: 'empath' })
+      .execute('di')
+      .dusk()
+      .dawn();
+    const first = gained(s)[0]?.id;
+    s.execute('fi').dusk().dawn();
+    expect(gained(s).map((a) => a.id)).toEqual([first]);
+    expect(ate(s)).toEqual(['Ate: Empath']);
+  });
   it('eating the Slayer gives an unused shot, and eating it again gives a fresh one', () => {
     const s = day1().execute('ed').dusk();
     const shot = () => gained(s)[0];
@@ -132,6 +167,9 @@ describe('choosing what an evil executee looks like, by day', () => {
     expect(f?.fields[0]?.options).toContain(f?.recorded?.[0]);
     expect(f?.fields[0]?.options).not.toContain('cannibal');
     expect(f?.fields[0]?.options).not.toContain('imp');
+    // Still shown after something else happens later in the day.
+    s.nominate('di', 'fi');
+    expect(fact(s)).toBeDefined();
     s.execute(null);
     expect(fact(s)).toBeUndefined();
   });
@@ -154,13 +192,48 @@ describe('choosing what an evil executee looks like, by day', () => {
     expect(s.impaired('ann')).toBe(true);
   });
 
+  /** A good character other than the one suggested, so choosing it can be told apart. */
+  const other = (s: Scene) => fact(s)?.fields[0]?.options.find((o) => o !== fact(s)?.recorded?.[0]) as string;
+
   it('a choice is for that executee only', () => {
-    const s = day1().execute('cy');
-    choose(s, 'empath');
-    s.execute('bo');
-    expect(fact(s)?.recorded).toHaveLength(1);
+    const s = day1().execute('bo');
+    const forBo = fact(s)?.recorded;
     s.execute('cy');
-    expect(fact(s)?.recorded).toEqual(['empath']);
+    const pick = other(s);
+    choose(s, pick);
+    s.execute('bo');
+    expect(fact(s)?.recorded).toEqual(forBo);
+    s.execute('cy');
+    expect(fact(s)?.recorded).toEqual([pick]);
+  });
+
+  it('a choice is for that day only: one whose executee lived is not used the next day', () => {
+    const plain = day1().execute('cy', false).dusk().dawn().execute('cy');
+    const s = day1().execute('cy');
+    choose(s, other(plain));
+    s.execute('cy', false).dusk().dawn().execute('cy');
+    expect(fact(s)?.recorded).toEqual(fact(plain)?.recorded);
+  });
+
+  it('on a script with no other good character, there is nothing to choose, and they eat nothing but poison', () => {
+    const s = scene({ ann: 'cannibal', bo: 'imp', cy: 'poisoner', di: 'baron', ed: 'scarlet_woman' });
+    s.g.st({
+      type: 'set_script',
+      roleIds: s.state.script.filter(
+        (r) => !['townsfolk', 'outsider'].includes(findRole(r)?.type ?? '') || r === 'cannibal',
+      ),
+    });
+    s.start().dawn().execute('cy');
+    expect(fact(s)).toMatchObject({ recorded: null, fields: [{ options: [] }] });
+    // Nothing to choose holds nothing up.
+    s.g.st({ type: 'start_night' });
+    expect(gained(s)).toEqual([]);
+    expect(s.impaired('ann')).toBe(true);
+  });
+
+  it('a dead Cannibal is not asked', () => {
+    const s = day1().kill('ann').execute('cy');
+    expect(fact(s)).toBeUndefined();
   });
 
   it('refuses a character that is not good, or the Cannibal, and is gone after dusk', () => {
@@ -171,6 +244,12 @@ describe('choosing what an evil executee looks like, by day', () => {
     expect(cmd(['imp'])).toBe(false);
     expect(cmd(['cannibal'])).toBe(false);
     expect(cmd(['empath'])).toBe(true);
+    expect(s.g.data).toEqual(
+      expect.objectContaining({
+        summary: 'If cy dies at dusk, the Cannibal thinks they ate: Empath.',
+        effective: true,
+      }),
+    );
     s.dusk().dawn();
     expect(cmd(['empath'])).toBe(false);
     expect(fact(s)).toBeUndefined();

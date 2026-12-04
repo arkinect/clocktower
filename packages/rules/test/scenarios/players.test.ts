@@ -53,6 +53,26 @@ describe('what is shown, and when', () => {
     expect([...s.g.view(as('cy')).deadAtDawn].sort()).toEqual([pid('di'), pid('fi')]);
   });
 
+  it('dying or coming back by day is told at once, and goes in the record', () => {
+    const s = scene(cast).start().dawn().kill('di');
+    expect(s.inbox('di')).toEqual(
+      expect.arrayContaining([
+        'You have died',
+        'You are dead. Keep your eyes closed at night unless your ability says otherwise.',
+      ]),
+    );
+    s.g.st({ type: 'mark_alive', playerId: pid('di'), alive: true });
+    expect(s.inbox('di')).toEqual(
+      expect.arrayContaining(['You are alive again', 'You have been brought back to life.']),
+    );
+    expect(s.state.events.filter((e) => e.kind === 'death' || e.kind === 'revival').map((e) => [e.kind, e.at])).toEqual(
+      [
+        ['death', { kind: 'day', n: 1 }],
+        ['revival', { kind: 'day', n: 1 }],
+      ],
+    );
+  });
+
   it('each Minion learns the other Minions on night 0, not the Demon or the Marionette', () => {
     const c = {
       ann: 'imp',
@@ -62,15 +82,50 @@ describe('what is shown, and when', () => {
       ed: 'empath',
       fi: 'butler',
       gus: 'sailor',
+      hal: 'witch',
     };
     const s = scene(c, { believed: { bo: 'seamstress' } }).start();
     const lines = s.g.view(as('cy')).me.messages.find((m) => m.title === 'Your fellow Minions')?.lines;
-    expect(lines?.[0]).toBe('The other Minions are: di.');
+    expect(lines?.[0]).toBe('The other Minions are: di, hal.');
     expect(JSON.stringify(s.g.view(as('cy')).me.messages)).not.toMatch(/marionette|ann/i);
     expect(s.g.view(as('bo')).me.messages).toEqual([]);
     expect(s.g.view(as('ann')).me.messages.map((m) => m.title)).toEqual(['Demon information']);
     const lone = scene(cast).start();
     expect(lone.g.view(as('bo')).me.messages[0]?.lines[0]).toBe('You are the only Minion.');
+  });
+
+  it("the evil team's first-night information in full, under each policy", () => {
+    const seven = { ann: 'imp', bo: 'poisoner', cy: 'm1', di: 't1', ed: 't2', fi: 't3', gu: 't4' };
+    const five = { ann: 'imp', bo: 'poisoner', cy: 't1', di: 't2', ed: 't3' };
+    const told = (c: Record<string, string>, policy: 'official' | 'teensyville' | 'house', bluffs = true) => {
+      const s = scene(c, { evilInfoPolicy: policy });
+      if (bluffs) s.g.st({ type: 'suggest_bluffs' });
+      s.start();
+      const lines = (id: string) => s.g.view(as(id)).me.messages.map((m) => [m.title, m.lines]);
+      return { demon: lines('ann'), minion: lines('bo') };
+    };
+    const bluffs = expect.stringMatching(/^Not in play \(bluffs\): \S.*, .*, .*$/);
+    const tell = 'Tell your Minions who you are in person.';
+    expect(told(seven, 'official')).toEqual({
+      demon: [['Demon information', ['Your Minions: bo, cy', bluffs, tell]]],
+      minion: [['Your fellow Minions', ['The other Minions are: cy.', 'The Demon is: ann.']]],
+    });
+    // Two Demons, set by hand: the Minions learn both.
+    expect(told({ ...seven, di: 'no_dashii' }, 'official').minion[0]?.[1]).toContain('The Demon is: ann, di.');
+    expect(told(seven, 'house').minion).toEqual([
+      ['Your fellow Minions', ['The other Minions are: cy.', 'The Demon will reveal themselves to you at the table.']],
+    ]);
+    expect(told(five, 'official').minion).toEqual([
+      ['Your fellow Minions', ['You are the only Minion.', 'The Demon will reveal themselves to you at the table.']],
+    ]);
+    expect(told(five, 'teensyville')).toEqual({
+      demon: [['Demon information', ['In a game this small, you do not learn who your Minions are.', bluffs, tell]]],
+      minion: [
+        ['Your fellow Minions', ['In a game this small, you do not learn who the other Minions or the Demon are.']],
+      ],
+    });
+    // No bluffs chosen: no bluffs line.
+    expect(told(five, 'official', false).demon).toEqual([['Demon information', ['Your Minions: bo', tell]]]);
   });
 
   it('only a dead player can have their vote marked used, and a revive restores it', () => {

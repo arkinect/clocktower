@@ -91,7 +91,10 @@ export function CrazyEights() {
         >
           {table.owed ? `Draw ${table.owed}` : 'Draw'}
         </button>
-        <div className={`c8-card c8-${table.colour}`} aria-label={`Top card: ${table.colour} ${spoken(table.top)}`}>
+        <div
+          className={`c8-card c8-${table.colour}`}
+          aria-label={`Top card: ${table.top.colour ? '' : `${table.colour} `}${spoken(table.top)}`}
+        >
           {symbol(table.top)}
         </div>
         {table.canPass && (

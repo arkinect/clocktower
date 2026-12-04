@@ -31,4 +31,11 @@ describe('Recluse', () => {
       .submit({ cy: ['bo'] });
     expect(s.res.decisions.some((x) => x.key.kind === 'registration')).toBe(false);
   });
+  it('a Marionette who only thinks she is the Recluse registers as what she is, with nothing to decide', () => {
+    const s = scene({ ...cast, bo: 'marionette', cy: 'imp', di: 't1' }, { believed: { bo: 'recluse' } })
+      .start()
+      .review();
+    expect(s.res.decisions.some((x) => x.key.kind === 'registration')).toBe(false);
+    expect(s.truth('ann')).toEqual(['1 of your alive neighbours is evil.']);
+  });
 });

@@ -272,4 +272,71 @@ describe('game facts and controls', () => {
     hold('New game (erase)');
     expect(run).toHaveBeenCalledWith({ type: 'new_game' });
   });
+
+  it('names a role field by the role, an option by its label, and says what is not set', () => {
+    const field = (over: Record<string, unknown>) => ({
+      abilityId: 'a6',
+      field: 'f',
+      title: 'Field',
+      kind: 'option',
+      options: [{ id: '+1', label: 'One more Outsider' }],
+      value: null,
+      suggestible: false,
+      ...over,
+    });
+    const fields = [
+      field({ field: 'a', title: 'Philosopher chose', kind: 'role', value: 'slayer' }),
+      field({ field: 'b', title: 'Outsiders', value: '+1' }),
+      field({ field: 'c', title: 'Unset', value: null }),
+    ];
+    render(<Grimoire view={view([], { setup: { bluffs: [], fields } })} />);
+    expect(screen.getByText('Philosopher chose: Slayer')).toBeTruthy();
+    expect(screen.getByText('Outsiders: One more Outsider')).toBeTruthy();
+    expect(screen.getByText('Unset: not set')).toBeTruthy();
+    expect(screen.getByText('Demon bluffs: none')).toBeTruthy();
+    expect(screen.getByText('Nobody is seated.')).toBeTruthy();
+  });
+
+  it('lists the abilities the Storyteller holds, with their reminders', () => {
+    const held = [
+      ability({ id: 'a7', name: 'Sage', reminder: 'Wake at night.' }),
+      ability({ id: 'a8', name: 'Lore', reminder: null }),
+    ];
+    render(<Grimoire view={view([], { storytellerAbilities: held })} />);
+    expect(screen.getByRole('heading', { name: 'Held by the Storyteller' })).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Sage: Wake at night.', 'Lore']);
+  });
+
+  it('once the game has ended, offers to play again', async () => {
+    render(
+      <Grimoire
+        view={view([player({})], {
+          phase: { kind: 'ended', n: 2, stage: null, deadline: null, winner: 'good', endedReason: 'storyteller' },
+        })}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    expect(run).toHaveBeenCalledWith({ type: 'play_again' });
+    expect(screen.queryByRole('button', { name: 'Good wins' })).toBeNull();
+  });
+
+  it('a seat sheet closes, and the change of character goes back to it', async () => {
+    render(<Grimoire view={view([player({})])} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Seat 1: / }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^Seat 1: / }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change character' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('dialog', { name: 'Ann' })).toBeTruthy();
+  });
+
+  it('says when a changed player will not be told', async () => {
+    const ann = player({});
+    render(
+      <ChangeCharacter view={view([ann], { settings: { notifyOnRoleChange: false } })} p={ann} onDone={() => {}} />,
+    );
+    await userEvent.selectOptions(screen.getByLabelText('New character for Ann'), 'slayer');
+    expect(screen.getByText('The player is not told (setting off).')).toBeTruthy();
+  });
 });

@@ -1,6 +1,6 @@
 // The steward's console. Views are built by hand: the web never imports the rules.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlayerId, PlayerView, RoleCard, RoleId, StewardView } from '@ct/protocol';
 
@@ -10,6 +10,8 @@ const { run, navigate, state } = vi.hoisted(() => ({
   state: { catalog: [] as unknown[] },
 }));
 vi.mock('../../src/app/router', () => ({ navigate }));
+vi.mock('../../src/app/http', () => ({ api: { config: async () => ({ ok: true, data: { publicUrl: '' } }) } }));
+vi.mock('qrcode', () => ({ default: { toDataURL: async () => 'data:image/png;qr' } }));
 vi.mock('../../src/app/store', () => ({
   useGame: () => ({ catalog: state.catalog, jinxes: [] }),
   useCommand: () => ({ run, pending: false }),
@@ -191,6 +193,32 @@ describe('setup', () => {
     expect(sent()).toEqual([{ type: 'steward_script', roleIds: ['imp'] }]);
   });
 
+  it('says why a script file cannot be used, and what an import would change in the settings', async () => {
+    show(view('setup'), 'setup');
+    const file = (text: string) =>
+      Object.assign(new File([], 'script.json', { type: 'application/json' }), { text: () => Promise.resolve(text) });
+    await userEvent.upload(screen.getByLabelText('Script file'), file('not json'));
+    expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const withSettings = [
+      { id: '_meta', name: 'Mine', clocktower: { version: 1, settings: { countdownSeconds: 90 } } },
+      'imp',
+    ];
+    await userEvent.upload(screen.getByLabelText('Script file'), file(JSON.stringify(withSettings)));
+    const sheet = await screen.findByRole('dialog', { name: 'Import script' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      within(sheet)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([expect.stringMatching(/90/) as unknown as string]);
+    await userEvent.click(button('Apply'));
+    expect(sent()).toEqual([
+      { type: 'steward_script', roleIds: ['imp'] },
+      { type: 'steward_settings', countdownSeconds: 90 },
+    ]);
+  });
+
   it('never says how many of a type are assigned', () => {
     show(view('setup'), 'setup');
     expect(screen.queryByText(/assigned/)).toBeNull();
@@ -297,6 +325,24 @@ describe('the day', () => {
     await userEvent.click(button('Yes'));
     await userEvent.click(button('Execute'));
     expect(sent()).toEqual([{ type: 'execute', playerId: 'bo', yes: ['psychopath'] }]);
+  });
+
+  it('a different choice of who is executed starts the questions again', async () => {
+    const asked = { roleId: role('psychopath'), question: 'Did they win roshambo?' };
+    const day = { ...DAY, block: { playerId: id('bo'), votes: 2 }, executionQuestions: [asked] };
+    show(view('day', { day }), 'day');
+    await userEvent.click(button('Execute Bo'));
+    await userEvent.click(button('Yes'));
+    await userEvent.click(button('Cancel'));
+    await userEvent.selectOptions(screen.getByLabelText('Executed today'), 'ann');
+    await userEvent.click(button('Execute Ann'));
+    expect(button('Execute').disabled).toBe(true);
+  });
+
+  it('lists what has been said in public today', () => {
+    const day = { ...DAY, claimed: [{ text: 'Bo shoots Cy.', lines: ['Nothing happens.'] }] };
+    show(view('day', { day }), 'day');
+    expect(screen.getByText('Bo shoots Cy.').textContent).toBe('Bo shoots Cy. Nothing happens.');
   });
 
   it('asks nothing when nobody is executed', async () => {
@@ -487,6 +533,32 @@ describe('a phone in autoplay', () => {
     expect(sent()).toEqual([{ type: 'answer_day_prompt', key: 'word', values: ['cy'] }]);
   });
 
+  it('keeps what the role was told and may see under the cover, with what was last saved for its question', async () => {
+    const prompt = {
+      key: 'word',
+      title: 'Mezepheles',
+      prompt: 'Who said the word?',
+      fields: [{ kind: 'player', label: 'Player', options: ['bo', 'cy'] }],
+      distinct: false,
+      allowDecline: true,
+      recorded: [],
+    };
+    const view = me({
+      hasSeenRole: true,
+      grants: [{ title: 'Grimoire', lines: ['Bo: Imp', 'Cy: Empath'] }],
+      reminder: 'You may not nominate.',
+      dayPrompts: [prompt] as never,
+    });
+    render(<MyRole view={view} />);
+    expect(screen.queryByText('Bo: Imp')).toBeNull();
+    await userEvent.click(screen.getAllByRole('button')[0] as HTMLElement);
+    expect(screen.getByText('Grimoire')).toBeTruthy();
+    expect(screen.getByText('Bo: Imp')).toBeTruthy();
+    expect(screen.getByText('Cy: Empath')).toBeTruthy();
+    expect(screen.getByText('You may not nominate.')).toBeTruthy();
+    expect(screen.getByText('Saved: nobody.')).toBeTruthy();
+  });
+
   it('offers the Storyteller’s job to the one asked, and tells everyone who took it', () => {
     const asked = { ...me({ offeredStoryteller: true }), tableNotes: ['Bo is the Storyteller now.'] };
     render(<TableNotes view={asked} />);
@@ -494,5 +566,177 @@ describe('a phone in autoplay', () => {
     expect(screen.getByText('Bo is the Storyteller now.')).toBeTruthy();
     cleanup();
     expect(render(<TableNotes view={me()} />).container.textContent).toBe('');
+  });
+});
+
+/** A held button, pressed and held to the end. */
+const hold = async (name: string | RegExp) => {
+  await userEvent.click(button(name));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+};
+
+describe('the lobby', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  it('lists who has joined, renames anyone, removes anyone but the steward, and opens setup', async () => {
+    show(view('lobby', { players: [player('Ann', 0), player('Bo', 1, { connected: false })] }), 'lobby');
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((li) => li.textContent?.split('Rename')[0])).toEqual(['Ann (you)', 'Bo']);
+    expect(rows[1]?.querySelector('[title]')?.getAttribute('title')).toBe('Offline');
+    expect(within(rows[0] as HTMLElement).queryByRole('button', { name: 'Remove' })).toBeNull();
+    await userEvent.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('New name'));
+    await userEvent.type(screen.getByLabelText('New name'), 'Bob{Enter}');
+    expect(sent()).toContainEqual({ type: 'steward_rename', playerId: 'bo', name: 'Bob' });
+    await userEvent.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Remove' }));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(sent()).toContainEqual({ type: 'steward_remove', playerId: 'bo' });
+    await userEvent.click(
+      within(screen.getByRole('heading', { name: 'Players (2)' }).closest('section') as HTMLElement).getByRole(
+        'button',
+        { name: 'Continue to setup' },
+      ),
+    );
+    expect(sent()).toContainEqual({ type: 'steward_open_setup' });
+  });
+
+  it('once the game runs, only lists them', () => {
+    show(view('day'), 'lobby');
+    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue to setup' })).toBeNull();
+  });
+});
+
+describe('the night, more', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  it('says when it is not night, and opens the night once roles are out', async () => {
+    show(view('day'), 'night');
+    expect(screen.getByText('It is not night.')).toBeTruthy();
+    cleanup();
+    const briefing = view('night', { seenRole: { seen: 1, of: 3 } });
+    show({ ...briefing, phase: { ...briefing.phase, stage: 'briefing' } }, 'night');
+    expect(screen.getByText('1 of 3 players have looked at their role. Yours is on My role.')).toBeTruthy();
+    await userEvent.click(button('Open the night'));
+    expect(sent()).toEqual([{ type: 'open_night' }]);
+  });
+
+  it('adds time, skips the late once they are named, retries, and waits no longer for questions', async () => {
+    show(view('night', { night: { ...NIGHT, names: [id('bo')], stuck: true } }), 'night');
+    await userEvent.click(button('Add a minute'));
+    await hold(/Skip/);
+    await userEvent.click(button('Try again'));
+    expect(sent()).toEqual([
+      { type: 'add_time', seconds: 60 },
+      { type: 'skip_player', playerId: 'bo' },
+      { type: 'retry_night' },
+    ]);
+    cleanup();
+    run.mockClear();
+    const closed = {
+      ...NIGHT,
+      notDone: 0,
+      closed: true,
+      dawn: 'soon' as const,
+      dawnAt: Date.now() + 20_000,
+      canSkip: true,
+    };
+    show(view('night', { night: closed }), 'night');
+    expect(screen.getByText(/Dawn can be called in/).textContent).toBe('Dawn can be called in 0:20.');
+    expect(screen.queryByText('Not done yet')).toBeNull();
+    await hold('Wait no longer');
+    expect(sent()).toEqual([{ type: 'skip_questions' }]);
+    cleanup();
+    show(view('night', { night: { ...closed, dawn: 'waiting', canSkip: false } }), 'night');
+    expect(screen.getByText('Not yet: the night is not over.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Wait no longer' })).toBeNull();
+  });
+});
+
+describe('the tabs, more', () => {
+  it('go where they are pressed, by the router', async () => {
+    show(view('day'), 'day');
+    await userEvent.click(screen.getByRole('link', { name: 'Reference' }));
+    expect(navigate).toHaveBeenLastCalledWith('/g/ABCD/steward/reference');
+  });
+});
+
+describe('the table, more', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+
+  it('takes back an offer of the Storyteller’s job, and abandons the game', async () => {
+    show(view('day', { offered: id('bo') }), 'table');
+    expect(screen.getByText('Bo has been asked to become the Storyteller. They have to agree.')).toBeTruthy();
+    await userEvent.click(button('Take it back'));
+    await hold('Abandon');
+    expect(sent()).toEqual([{ type: 'offer_storyteller', playerId: null }, { type: 'abandon' }]);
+  });
+
+  it('a pressed player can be handed the steward’s job or asked to be Storyteller; the steward can become it', async () => {
+    show(view('day'), 'table');
+    await userEvent.click(button(/Seat 2: Bo/));
+    expect(screen.getByText('Alive.')).toBeTruthy();
+    await hold('Hand them the steward’s job');
+    expect(sent()).toEqual([{ type: 'hand_steward', playerId: 'bo' }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    run.mockClear();
+    await userEvent.click(button(/Seat 2: Bo/));
+    await hold('Ask them to become the Storyteller');
+    expect(sent()).toEqual([{ type: 'offer_storyteller', playerId: 'bo' }]);
+    run.mockClear();
+    await userEvent.click(button(/Seat 1: Ann/));
+    expect(screen.queryByRole('button', { name: 'Hand them the steward’s job' })).toBeNull();
+    await hold('Become the Storyteller');
+    expect(sent()).toEqual([{ type: 'offer_storyteller', playerId: 'ann' }]);
+  });
+
+  it('says how a dead player stands', async () => {
+    show(view('day'), 'table');
+    await userEvent.click(button(/Seat 3: Cy/));
+    expect(screen.getByText('Dead, with no vote left.')).toBeTruthy();
+  });
+});
+
+describe('setup, more', () => {
+  it('in the lobby, opens setup; it names the roles autoplay left off; and its settings are the steward’s', async () => {
+    show(view('lobby', { dropped: [role('imp')] }), 'setup');
+    expect(screen.getByText('Left off the script, as autoplay cannot use them: Imp.')).toBeTruthy();
+    await userEvent.click(
+      within(screen.getByRole('heading', { name: 'Deal' }).closest('section') as HTMLElement).getByRole('button', {
+        name: 'Continue to setup',
+      }),
+    );
+    expect(sent()).toContainEqual({ type: 'steward_open_setup' });
+    const countdown = screen.getByRole('spinbutton', { name: /countdown/i });
+    fireEvent.change(countdown, { target: { value: '200' } });
+    fireEvent.blur(countdown);
+    expect(sent()).toContainEqual({ type: 'steward_settings', countdownSeconds: 200 });
+    await userEvent.click(screen.getByRole('checkbox', { name: /deaths/i }));
+    expect(sent()).toContainEqual({ type: 'steward_settings', announceDeaths: true });
+  });
+});
+
+describe('the story, ended', () => {
+  it('tells the whole game once it has ended', () => {
+    const revealed = {
+      players: [
+        {
+          id: id('ann'),
+          name: 'Ann',
+          character: role('empath'),
+          believed: null,
+          alignment: 'good' as const,
+          alive: true,
+        },
+      ],
+      bluffs: [],
+      story: [
+        { kind: 'night' as const, n: 1, deaths: [], revived: [], rows: [] },
+        { kind: 'day' as const, n: 1, execution: null, deaths: [], other: [], notes: '' },
+      ],
+    };
+    show(view('ended', { revealed }), 'story');
+    expect(screen.getByRole('button', { name: /Night 1/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '☀ Day 1' })).toBeTruthy();
   });
 });

@@ -9,11 +9,25 @@ describe('Innkeeper', () => {
       .start()
       .nextNight()
       .submit({ ann: ['bo', 'di'], cy: ['bo'] });
-    s.decide('innkeeper', 'di').dawn();
+    expect(s.review().decision('innkeeper').description).toBe('Protected: bo and di.');
+    s.decide('innkeeper', 'di');
+    expect(s.review().res.actors.find((a) => a.roleId === 'innkeeper')?.outcome).toContain(
+      'bo and di protected; di drunk until dusk',
+    );
+    s.dawn();
     expect(s.alive('bo')).toBe(true);
     expect(s.impaired('di')).toBe(true);
     s.dusk();
     expect(s.impaired('di')).toBe(false);
+  });
+  it('protection lasts the one night', () => {
+    const s = scene(cast)
+      .start()
+      .nextNight()
+      .submit({ ann: ['bo', 'di'] });
+    s.decide('innkeeper', 'di').dawn().dusk().submit({ ann: ['di', 'ed'], cy: ['bo'] });
+    s.decide('innkeeper', 'ed').dawn();
+    expect(s.alive('bo')).toBe(false);
   });
   it('protection does not reach into the day', () => {
     const s = scene({ ...cast, di: 'slayer' })

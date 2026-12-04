@@ -106,11 +106,25 @@ describe('Review and dawn', () => {
       expect(facts(s).map((f) => [f.action, f.recorded])).toEqual([['demon_voted', ['no']]]);
       expect(s.truth('ann').join(' ')).toMatch(/did not vote/);
       s.g.st({ type: 'override_result', resultKey: s.row('ann').key, lines: ['No.'] });
+      expect(s.row('ann').staleOverride).toBe(false);
       expect(fact(s, 'flowergirl', 'demon_voted', ['yes']).ok).toBe(true);
       expect(facts(s)[0]?.recorded).toEqual(['yes']);
       expect(s.truth('ann').join(' ')).toMatch(/a Demon voted/);
       expect(s.row('ann').staleOverride).toBe(true);
       expect(s.final('ann')).toEqual(['No.']);
+    });
+
+    it('refused: an ability not in play, an action tonight does not read, or a value it does not offer', () => {
+      const s = scene({ ann: 'flowergirl', bo: 'imp', cy: 'poisoner', di: 'empath', ed: 'butler' })
+        .start()
+        .nextNight()
+        .review();
+      const refused = (abilityId: string, action: string, values: string[]) =>
+        s.g.rejected(ST, { type: 'record_fact', abilityId: abilityId as never, action, values });
+      expect(refused('a999999', 'demon_voted', ['yes'])).toBe('That ability is not in play.');
+      expect(refused(s.ability('flowergirl'), 'nothing', [])).toBe('That is not a fact tonight reads.');
+      expect(refused(s.ability('empath'), 'demon_voted', ['yes'])).toBe('That is not a fact tonight reads.');
+      expect(refused(s.ability('flowergirl'), 'demon_voted', ['maybe'])).toMatch(/\w/);
     });
 
     it('the Gossip: a statement made true wakes them and someone dies; made false again, nobody does', () => {
@@ -192,6 +206,47 @@ describe('Review and dawn', () => {
       expect(fact(s, 'slayer', 'shoot', ['bo']).ok).toBe(false);
       expect(fact(s, 'flowergirl', 'demon_voted', ['maybe']).ok).toBe(false);
       expect(s.alive('bo')).toBe(true);
+    });
+  });
+
+  describe("the Storyteller's hand on the night", () => {
+    it('accepting every default records those not yet chosen, and leaves a choice already made', () => {
+      const s = scene({ ann: 'mayor', bo: 't1', cy: 'imp', di: 't2', ed: 'balloonist' })
+        .start()
+        .decide('balloonist', 'cy')
+        .nextNight()
+        .submit({ cy: ['ann'] })
+        .decide('balloonist', 'bo');
+      const mayor = s.decision('mayor');
+      expect(mayor.chosen).toBeNull();
+      s.g.st({ type: 'accept_all_defaults' });
+      expect(s.decision('mayor').chosen).toBe(mayor.default);
+      expect(s.decision('balloonist').chosen).toBe(pid('bo'));
+      const collecting = scene({ ann: 'mayor', bo: 't1', cy: 'imp', di: 't2', ed: 't3' }).start();
+      expect(collecting.g.rejected(ST, { type: 'accept_all_defaults' })).toBe('Not in review.');
+    });
+
+    it('marks a player as doing nothing tonight, while choices are collected, as a decline of each choice', () => {
+      const s = scene({ ann: 'poisoner', bo: 't1', cy: 'imp', di: 't2', ed: 't3' }).start();
+      s.g.st({ type: 'mark_no_action', playerId: pid('ann') });
+      const p = s.night;
+      expect(p.submissions.get(pid('ann'))).toMatchObject({
+        actions: { [s.specs('ann')[0]!.key]: { decline: true, values: [] } },
+        byStoryteller: true,
+      });
+      expect(s.g.rejected(ST, { type: 'mark_no_action', playerId: ST })).toBe('Not a seated player.');
+      s.review();
+      expect(s.g.rejected(ST, { type: 'mark_no_action', playerId: pid('bo') })).toBe('Not collecting.');
+    });
+
+    it('a written answer can be taken back, and the result is the truth again', () => {
+      const s = scene({ ann: 'empath', bo: 't1', cy: 'imp', di: 't2', ed: 't3' }).start().review();
+      const key = s.row('ann').key;
+      s.g.st({ type: 'override_result', resultKey: key, lines: ['5'] });
+      expect(s.final('ann')).toEqual(['5']);
+      s.g.st({ type: 'override_result', resultKey: key, lines: null });
+      expect(s.final('ann')).toEqual(s.truth('ann'));
+      expect(s.g.rejected(ST, { type: 'override_result', resultKey: 'nothing', lines: ['1'] })).toBe('No such result.');
     });
   });
 });

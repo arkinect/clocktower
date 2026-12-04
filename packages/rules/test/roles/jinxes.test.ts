@@ -41,7 +41,8 @@ describe('Jinx (Cannibal & Juggler)', () => {
     const s = scene(cast).start().dawn();
     s.act('juggler', 'juggled', ['yes']);
     s.execute('bo').dusk();
-    expect(s.specs('ann').map((x) => x.roleId)).not.toContain('juggler');
+    // The Cannibal enters nothing: their copy reads the Juggler's guesses.
+    expect(s.specs('ann')).toEqual([]);
     expect(s.specs('bo').map((x) => x.roleId)).toEqual(['juggler']);
     s.submit({ bo: ['cy', 'd1', 'di', 't1', 'ed', 't3'] });
     // The bare count: the Cannibal is not told what it counts.
@@ -78,6 +79,7 @@ describe("Jinx (Lil' Monsta & Scarlet Woman)", () => {
     );
     expect(token?.holder).toEqual({ kind: 'player', id: pid('bo') });
     expect(s.character('bo')).toBe('scarlet_woman');
+    expect(s.inbox('bo').slice(-2)).toEqual(["Lil' Monsta", "You hold Lil' Monsta's token. You are the Demon."]);
   });
   it('the keeper cannot take it back from her', () => {
     const s = scene(
@@ -90,12 +92,38 @@ describe("Jinx (Lil' Monsta & Scarlet Woman)", () => {
       .decide('lil_monsta', 'none')
       .dawn();
     s.execute('cy').dusk();
+    // The token acts by itself: nobody chooses a babysitter.
     expect(s.specs('ann')).toEqual([]);
+    expect(s.specs('bo')).toEqual([]);
     s.decide('lil_monsta', 'di').dawn();
     expect(s.alive('di')).toBe(false);
     const token = [...s.state.abilities.values()].find(
       (a) => a.roleId === ('lil_monsta' as never) && a.origin.kind !== 'character',
     );
     expect(token?.holder).toEqual({ kind: 'player', id: pid('bo') });
+  });
+  it('once the Storyteller hands the token on by day, the keeper chooses again', () => {
+    const s = scene(
+      { ann: 'lil_monsta', bo: 'scarlet_woman', cy: 'm1', di: 't1', ed: 't2', fi: 't3', gu: 't4' },
+      { fields: { lil_monsta: { minion: 'baron' } } },
+    )
+      .start()
+      .dawn();
+    s.execute('ann').dusk().decide('lil_monsta', 'none').dawn();
+    const token = [...s.state.abilities.values()].find(
+      (a) =>
+        a.roleId === ('lil_monsta' as never) &&
+        a.activeUntil !== 'removed' &&
+        (a.state as { part?: string }).part === 'token',
+    );
+    s.g.st({
+      type: 'day_action',
+      abilityId: token?.id as never,
+      action: 'move_token',
+      mode: 'accept',
+      values: [pid('cy')],
+    });
+    s.dusk();
+    expect(s.specs('ann')[0]?.fields.map((f) => f.label)).toEqual(['Babysitter']);
   });
 });

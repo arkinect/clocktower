@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scene } from '../scenario';
+import { pid } from '../helpers/game';
 
 const cast = { ann: 'sailor', bo: 't1', cy: 'imp', di: 't2', ed: 't3' };
 describe('Sailor', () => {
@@ -10,6 +11,18 @@ describe('Sailor', () => {
       .submit({ ann: ['bo'], cy: ['ann'] });
     s.decide('sailor', 'bo').dawn();
     expect(s.alive('ann')).toBe(true);
+  });
+  it("poisoned by another player's ability, dies, and that is logged as a malfunction", () => {
+    const s = scene({ ...cast, bo: 'poisoner' })
+      .start()
+      .nextNight()
+      .submit({ bo: ['ann'], ann: ['di'], cy: ['ann'] });
+    s.decide('sailor', 'di').review();
+    expect(s.res.malfunctions).toContainEqual(
+      expect.objectContaining({ playerId: pid('ann'), detail: 'Sailor protection failed' }),
+    );
+    s.dawn();
+    expect(s.alive('ann')).toBe(false);
   });
   it('dies when they are the drunk one', () => {
     const s = scene(cast)
@@ -43,5 +56,25 @@ describe('Sailor', () => {
     s.decide('sailor', 'bo');
     s.g.st({ type: 'publish_dawn' });
     expect(s.state.phase.kind).toBe('day');
+  });
+  it('dies to the Assassin, whose kill nothing stops', () => {
+    const s = scene({ ...cast, di: 'assassin' })
+      .start()
+      .nextNight()
+      .submit({ ann: ['bo'], di: ['ann'] })
+      .decide('sailor', 'bo')
+      .dawn();
+    expect(s.alive('ann')).toBe(false);
+  });
+  it('whoever they made drunk stays drunk until dusk, even if the Sailor, or anyone else, becomes someone else that day', () => {
+    for (const changed of ['ann', 'di']) {
+      const s = scene(cast)
+        .start()
+        .submit({ ann: ['bo'] })
+        .dawn();
+      expect(s.impaired('bo')).toBe(true);
+      s.g.st({ type: 'assign_character', playerId: pid(changed), roleId: 'empath' as never });
+      expect(s.impaired('bo'), changed).toBe(true);
+    }
   });
 });

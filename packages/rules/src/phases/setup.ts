@@ -160,12 +160,13 @@ export const setupCommands = [
     handle(ctx, cmd) {
       const entries = Object.entries(cmd.assignments) as [PlayerId, RoleId][];
       const roles = entries.map(([, r]) => r);
-      const single = roles.filter((r) => !ctx.r.mayDuplicate(r));
-      need(new Set(single).size === single.length, 'Duplicate characters.');
+      // Checked first: whether a character may be held twice is asked only of one on the script.
       need(
         entries.every(([p, r]) => ctx.r.isSeated(p) && ctx.r.onScript(r)),
         'Invalid assignment.',
       );
+      const single = roles.filter((r) => !ctx.r.mayDuplicate(r));
+      need(new Set(single).size === single.length, 'Duplicate characters.');
       const touched = new Set(entries.map(([p]) => p));
       for (const id of ctx.r.seated) {
         const c = ctx.r.character(id);

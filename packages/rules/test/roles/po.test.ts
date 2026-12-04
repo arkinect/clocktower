@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { as } from '../helpers/scene';
+import { as, row } from '../helpers/scene';
 import { scene } from '../scenario';
 
 const cast = { ann: 'po', bo: 't1', cy: 't2', di: 't3', ed: 't4', fi: 'm1' };
@@ -18,5 +18,19 @@ describe('Po', () => {
     expect(send({ values: ['bo', 'cy'].map(as) })).toBe(false);
     s.submit({ ann: ['bo', 'cy', 'di'] }).dawn();
     expect(s.dead('bo', 'cy', 'di')).toBe(true);
+    // Three chosen: the night after is one again.
+    s.dusk();
+    expect(s.specs('ann')[0]?.fields).toHaveLength(1);
+  });
+  it('the night says when the Po chose no one', () => {
+    const s = scene(cast).start().nextNight().submit({ ann: [] }).review();
+    expect(row(s, 'ann', 'po')?.outcome).toContain('chose no one');
+    expect(s.res.deaths).toEqual([]);
+    const one = scene(cast)
+      .start()
+      .nextNight()
+      .submit({ ann: ['bo'] })
+      .review();
+    expect(row(one, 'ann', 'po')?.outcome ?? '').not.toContain('chose no one');
   });
 });

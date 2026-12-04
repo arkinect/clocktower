@@ -12,6 +12,10 @@ export const DEMON_INFO_POSITION = 16;
 const OFFICIAL_THRESHOLD = 7;
 
 /** Teensyville: in a game of 6 or fewer (Travellers aside), the Demon and Minions do not learn each other. */
+/** Who the Demon is, in words; a game may have none in play, when the Storyteller started it without one. */
+export const demonLine = (names: string[]) =>
+  names.length ? `The Demon is: ${names.join(', ')}.` : 'There is no Demon in play.';
+
 export function isTeensyville(run: Run): boolean {
   const r = run.reader;
   if (r.w.settings.evilInfoPolicy !== 'teensyville') return false;
@@ -70,14 +74,14 @@ export function deliverEvilInfo(run: Run) {
       const lines = [others.length ? `The other Minions are: ${others.join(', ')}.` : 'You are the only Minion.'];
       lines.push(
         draft.minionsLearnDemon
-          ? `The Demon is: ${demons.map(r.name).join(', ')}.`
+          ? demonLine(demons.map(r.name))
           : 'The Demon will reveal themselves to you at the table.',
       );
       run.deliver(id, 'starting', 'Your fellow Minions', lines);
     }
     // Evil Travellers learn the Demon under either policy.
     if (r.typeOf(id) === 'traveller' && r.alignmentOf(id) === 'evil') {
-      run.deliver(id, 'starting', 'The Demon', [`The Demon is: ${demons.map(r.name).join(', ')}.`]);
+      run.deliver(id, 'starting', 'The Demon', [demonLine(demons.map(r.name))]);
     }
   }
 }

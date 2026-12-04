@@ -8,7 +8,7 @@ import { TRAVELLER } from './plain';
 
 /** How many random games a test plays, and the first of their seeds (the nightly run starts somewhere new). */
 export const FUZZ_GAMES = Number(process.env['FUZZ_GAMES'] ?? 100);
-const FIRST_SEED = Number(process.env['FUZZ_SEED'] ?? 1);
+export const FIRST_SEED = Number(process.env['FUZZ_SEED'] ?? 1);
 
 const NAMES = 'Ann Bo Cy Di Ed Flo Gus Hal Ivy Jo Kim Lee Max Nia Oz'.split(' ');
 

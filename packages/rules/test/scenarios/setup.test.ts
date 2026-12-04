@@ -172,6 +172,13 @@ describe('type counts', () => {
     },
   );
 
+  it('a table already outside the normal range still gets a suggestion, with only that warning', () => {
+    const g = seated(twelve.slice(0, 4), defaultScript());
+    g.st({ type: 'suggest_distribution' });
+    expect(g.state.seats.every((x) => g.state.players.get(x.playerId)?.character)).toBe(true);
+    expect(setupWarnings(g.state)).toEqual(['4 players seated: the normal range is 5 to 15.']);
+  });
+
   it('suggested distributions never put the Vigormortis and Scarlet Woman together, and a manual pairing warns', () => {
     const s = scene({ ann: 'vigormortis', bo: 'scarlet_woman', cy: 'empath', di: 'butler', ed: 'sailor' });
     expect(setupWarnings(s.state).some((w) => /should not be in the same game/.test(w))).toBe(true);
@@ -219,6 +226,9 @@ describe('the checklist', () => {
     const chars = { ann: 'imp', bo: 'marionette', cy: 'empath', di: 'butler', ed: 'sailor', fi: 'clockmaker' };
     const jinx = (s: Scene) => setupWarnings(s.state).filter((w) => w.startsWith('Jinx (Marionette & Balloonist): '));
     expect(jinx(scene(chars, { believed: { bo: 'seamstress' } }))).toEqual([]);
+    // Only the Marionette's belief: a Drunk who thinks they are the Balloonist is no jinx.
+    const drunk = scene({ ...chars, di: 'drunk' }, { believed: { bo: 'seamstress', di: 'balloonist' } });
+    expect(jinx(drunk)).toEqual([]);
     expect(jinx(scene(chars, { believed: { bo: 'balloonist' } }))).toEqual([
       'Jinx (Marionette & Balloonist): the Marionette thinks they are the Balloonist, so an Outsider may be added.',
     ]);

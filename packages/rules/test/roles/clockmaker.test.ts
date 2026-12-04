@@ -30,4 +30,8 @@ describe('Clockmaker', () => {
     expect(n).toBeGreaterThanOrEqual(1);
     expect(n).toBeLessThanOrEqual(3);
   });
+  it('with two Minions, counts to the nearer one', () => {
+    const s = scene({ ann: 'clockmaker', bo: 'm1', cy: 'd1', di: 't2', ed: 't3', fi: 'm2', gu: 't4' }).start();
+    expect(s.truth('ann')).toEqual(['The Demon is 1 step from its nearest Minion.']);
+  });
 });

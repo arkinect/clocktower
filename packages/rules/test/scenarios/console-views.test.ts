@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { scene, type Scene } from '../scenario';
 import { as } from '../helpers/scene';
 import { pid } from '../helpers/game';
+import { allCards, catalog } from '../../src';
 
 const cast = { ann: 'lil_monsta', bo: 'm1', cy: 't1', di: 't2', ed: 't3', fi: 't4', gu: 't5' };
 const fields = { fields: { lil_monsta: { minion: 'baron' } } };
@@ -137,5 +138,15 @@ describe('the Godfather setup field', () => {
     const f = field({ ...eight, hy: 'o1' }, '-1');
     expect(f?.value).toBe('-1');
     expect(f?.options.map((o) => o.id)).toEqual(['+1', '-1']);
+  });
+});
+
+describe('the role cards of a game', () => {
+  it('are those of its script, in the order of the sheet', () => {
+    const s = scene({ ann: 'imp', bo: 'empath', cy: 't1', di: 't2', ed: 'baron' });
+    s.g.st({ type: 'set_script', roleIds: ['imp', 'empath', 'baron', 'clockmaker'] as never });
+    const ids = catalog(s.state).map((c) => c.roleId);
+    expect(ids).toEqual(['clockmaker', 'empath', 'baron', 'imp']);
+    expect(catalog(s.state)[0]).toEqual(allCards().find((c) => c.roleId === 'clockmaker'));
   });
 });

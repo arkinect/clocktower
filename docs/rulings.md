@@ -8,6 +8,14 @@ If the Vigormortis dies and the Scarlet Woman takes over, the new Vigormortis ke
 Minion keeps their ability and their neighbour stays poisoned. The new character adopts the conditions the last
 instance caused (`roles/vigormortis.ts`). Test: `roles/vigormortis.test.ts`, "ruling".
 
+## Setup counts in order
+
+The characters that change the setup counts are applied in three steps. First those that only add (the Baron's +2
+Outsiders, the Balloonist's +1). Then the Vigormortis' -1 Outsider, which takes one only when there is one: with no
+Outsider in the chart (5, 7, 10 or 13 players, and no Baron) the counts are left as they are. Last the Godfather's
+choice, which needs an Outsider left to remove for -1. So a Baron and a Vigormortis with 5 players make 2/1/1/1.
+Tests: `roles/vigormortis.test.ts`, `scenarios/setup.test.ts`.
+
 ## Lil' Monsta's extra Minion
 
 The text says [+1 Minion]. The type counts stay as they are, because the player in the Demon slot becomes a Minion at
@@ -78,6 +86,11 @@ The Al-Hadikhia's jinx is decided at the same moment, as it stands in for the ex
 players. 3 not being chosen is not "all 3 choose to live", so good wins. They may choose no one only if there are fewer
 than 3 good players, living or dead. Tests: `roles/al-hadikhia.test.ts`, `roles/mastermind.test.ts`.
 
+On the extra day, the game ends at dusk whatever happens: a good player executed, evil wins; an evil player or nobody
+executed, good wins (the official page: "if an evil player or no player is executed, declare that the game ends and good
+wins"). Only an execution counts, not any other death that day. Tests: `roles/mastermind.test.ts`,
+`autoplay/game-end.test.ts`.
+
 ## Two players left
 
 Evil wins with 2 players (or 1) alive and a Demon among them, but only from dusk on, as the Demon would wake. A day
@@ -109,7 +122,9 @@ are not asked and do not wake. A Juggler executed that day and eaten by the Cann
 dead, and learns nothing: the Cannibal learns the count (the jinx). The Storyteller can change the guesses on the
 Review tab like any other night choice. A guess is checked against the character its player had that day, when the
 Storyteller recorded that they guessed, as the official page marks it: a Minion who becomes the Imp at dusk or that
-night still counts as the Minion. Tests: `roles/juggler.test.ts`, `roles/jinxes.test.ts`.
+night still counts as the Minion. Their 1st day is the first day they have the ability: a Philosopher who becomes the
+Juggler on night 3 is asked on day 4, and enters their guesses that night. Tests: `roles/juggler.test.ts`,
+`roles/jinxes.test.ts`.
 
 ## A dead Imp
 
@@ -190,7 +205,9 @@ Otherwise the game would go on with no Demon. Test: `roles/lil-monsta.test.ts`, 
 ## The Mathematician and a true answer
 
 A drunk or poisoned player who is told the truth anyway has had nothing go wrong, so the Mathematician does not count
-them. In autoplay that is 1 impaired answer in 4. Test: `autoplay/odds.test.ts`.
+them. In autoplay that is 1 impaired answer in 4. So is one the Storyteller sends: for an answer with no single truth (a
+poisoned Balloonist's player of another type than last night, a poisoned Grandmother's good player and their own
+character), any true one. Tests: `autoplay/odds.test.ts`, `roles/balloonist.test.ts`, `roles/grandmother.test.ts`.
 
 ## Autoplay
 
