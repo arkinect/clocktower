@@ -216,3 +216,8 @@ The rulings the app makes by itself, and their odds, are in [autoplay.md](autopl
 ## Messages
 
 A player's inbox keeps the full history of the game. It is not cleared at dusk.
+
+## The Huntsman's Damsel keeps her alignment
+
+When the Huntsman finds the Damsel she becomes a Townsfolk, and keeps whatever alignment she has: a Damsel made evil
+(by the Mezepheles, say) becomes an evil Townsfolk. A new character does not reset alignment. (Owner, 4 Dec.)

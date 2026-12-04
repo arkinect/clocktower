@@ -597,6 +597,9 @@ left out of coverage, run as a process by `test/main.test.ts`). `rules`: not yet
 
 **Bugs fixed.**
 
+- The Huntsman's Damsel became good with her new Townsfolk character, even if she had been made evil. She now keeps
+  her alignment (ruling "The Huntsman's Damsel keeps her alignment"). `roles/huntsman.ts`; test in
+  `roles/huntsman.test.ts`.
 - A Cannibal who ate an evil player shown as a character, then a good player with that same character, kept the
   first meal's ability as perceived only, so they still got made-up information; and the other way round, a real
   ability stayed real after an evil meal. The "same ability again" shortcut now applies only when both meals were
