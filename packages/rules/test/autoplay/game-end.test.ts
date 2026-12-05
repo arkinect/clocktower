@@ -1,4 +1,4 @@
-// The app decides when the game is over, and who won. The tables of docs/autoplay.md, Game end.
+// The app decides when the game is over, and who won. See docs/autoplay.md, The end of the game.
 import { describe, expect, it } from 'vitest';
 import { decide } from '../../src/phases/autoplay';
 import { newAutoplay } from '../../src/model/state';

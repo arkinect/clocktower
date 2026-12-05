@@ -1,105 +1,217 @@
-# Test gaps
+# Testing
 
-What is left to do so that the tests of all three packages (`rules`, `server`, `web`) are good all the way through, with
-no shallow spots. Measured on 25 November 2026, on the `test-audit` branch.
+How the tests of this repository are written, and what a change must bring with it. Read this before writing a test.
+It is what the test audit of November and December 2026 settled, and holds everything from it still needed.
 
-## Start here
+## What a test is for
 
-**If you are an AI that was handed this file with no other instruction, this is the job: do all of it.** Close the gaps
-below in the given [order](#order), fix the bugs you find on the way, and stop when every box under
-[Done means](#done-means) is ticked.
+- **A test states a rule.** It reads as a rule of the game or of the app: "the first chooser is drunk and the Goon takes
+  their alignment", not "calls applyGoon". The role's own text, its wiki page and [rulings.md](rulings.md) decide what is
+  right, not what the code does now. Never write a test that holds a wrong answer in place: fix the bug instead.
+- **A covered line is not a tested line.** `rules` once ran 99% of its lines while nearly 3 in 10 deliberate mistakes in
+  it went unnoticed. Coverage finds code no test runs. Only a test that checks the result finds code that is wrong.
+- **Test the case where the rule does not apply.** Most mistakes no test caught were a condition turned to `true` or
+  `false`, or `&&` swapped for `||`. So the missing test is usually the other side: someone else's ability, the wrong
+  night, the dead holder, the drunk or poisoned one, the second time, the player with no seat.
+- **The suite is judged by design, not size.** Enough tests, each well built. Prefer, in this order: a stronger
+  assertion in an existing test, one more case in an existing table or loop, a new `it`. A looped case must name itself
+  when it fails: give `expect` a label.
+- **Don't chase one mutant with one test.** A group of misses in one function usually shows one missing rule. Write the
+  rule.
 
-- **Work without asking.** The owner wants to hand this over and come back to it finished. Where this file leaves a
-  choice, make it and note it under [Progress](#progress). Where it says the owner decides, write the question under
-  [For the owner](#for-the-owner), leave that one thing as it is, and carry on with the rest.
-- **It won't fit in one sitting.** Read [Progress](#progress) first and go on from there. Update it after every file or
-  screen, so another instance can pick up from this file alone.
-- **Check the numbers before trusting them.** They were true at the commit they were measured on. Line numbers move.
-- **Git:** stay on the branch you are on, unless it is `main`: then make a new one. Don't commit, push or open a pull
-  request unless the owner has told you to. The work is kept in the working tree, so never reset, stash or check out
-  over it, and look at `git status` before you start.
-- **Finish with a report:** the figures before and after, the bugs found and fixed, what is under
-  [For the owner](#for-the-owner), and anything that could not be done, said plainly. Leave this file for the owner to
-  delete.
+## The standard every change meets
 
-## Background
+- **100% of lines, in every package.** CI runs `npm run test:coverage` on every push and pull request, and a line no test
+  runs fails the build. Branch floors are set in each package's vitest config (`rules` 97.5, `server` 98, `web` 92);
+  don't lower them.
+- **A guard no game can reach is still tested**: call it directly, or play it with a character made up in the test (see
+  [Made-up characters](#made-up-characters)). It is never left out, and never deleted because nothing reaches it.
+- **No coverage or Stryker ignore comments.** Not one, for any reason.
+- **Every new test is seen to fail.** Break the line it is for, run the test, watch it fail, put the line back. A test
+  that has never failed has not been shown to test anything. Do the breaking in a separate clone (see
+  [Checking a test can fail](#checking-a-test-can-fail)), so an interrupted run never leaves the working copy broken.
+- **Change the source only to fix a bug**, or to pull logic out so it can be tested with nothing about it changing.
+  Never export something only for a test, and never copy the implementation into the expected value.
 
-An audit has just removed the duplicates and the tests of removed features (1,414 tests became 898) and rebuilt the
-random games. It did not look for missing tests. That is this job.
+## Tests that cannot fail
 
-## Where it stands
+The audit found several. Watch for:
 
-Measured 4 Dec, at the end of the work (the table at the start of it is in git history):
+- an assertion on a decision, field or key that no longer exists (`toBeUndefined` on a typo passes forever);
+- `Object.keys` on a `Map`, which is always `[]`;
+- an `expect` inside a branch or loop that never runs. If a loop's `expect` matters, also check the loop ran
+  (`expect(rows).toHaveLength(3)`);
+- `toMatch` on a regex so loose any text passes;
+- a mocked function whose calls are never checked.
 
-| Package  | Tests | Lines | Branches         | Mutation score                                                                                            |
-| -------- | ----- | ----- | ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `rules`  | 1,056 | 100%  | 97.6% (104 left) | second pass: `jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3%; `views` 57.8% before its tests |
-| `server` | 147   | 100%  | 98.52%           | 93.2% (3 Dec, late)                                                                                       |
-| `web`    | 350   | 100%  | 92.1%            | 94.0% over the files under step 5 (4 Dec)                                                                 |
+## Words
 
-Every survivor of the last run in each place has a test or a row under
-[Survivors that are left](#survivors-that-are-left). `npm test` passes ten times in a row in 119 to 134 seconds on the
-machine used (4 cores, Docker), against 93 before the work: within half as long again. The browser tests pass.
+Text is checked in two ways.
 
-`protocol` has no tests of its own. Its schemas are tested from `rules/test/core`, and its coverage reads 0 because
-nothing measures it from there.
+- **Everywhere, automatically.** `rules/test/helpers/words.ts` runs after every command a rules test sends: the whole
+  game, the reply, the Storyteller's console, every refusal and every phone a test opens. No string may be blank (except
+  the fields named there, each with its reason), and none may say `undefined`, `NaN`, `[object Object]` or `(nobody)`.
+  A new field that may be empty is added to that list with why.
+- **By hand, where the words carry something** (owner, 4 Dec): a log line, notice or refusal that carries a name, a
+  number or a result is tested for that name, number or result. A fixed line's exact wording is not tested.
 
-**The main lesson: a covered line is not a tested line.** `rules` runs 99% of its lines, yet nearly 3 in 10 deliberate
-mistakes in it were caught by no hand-written test. Coverage finds the code no test runs. Only mutation testing finds
-the code whose result no test checks. Use both.
+## Where a test goes
 
-## Rules for the work
+| What                                               | Where                                                 |
+| -------------------------------------------------- | ----------------------------------------------------- |
+| One role                                           | `rules/test/roles/<role>.test.ts`                     |
+| A jinx                                             | `rules/test/roles/jinxes.test.ts`, or the role's file |
+| A topic that cuts across roles                     | `rules/test/scenarios`                                |
+| Commands, refusals, saving, schemas                | `rules/test/core`                                     |
+| A hook or path no current role uses                | `rules/test/framework`                                |
+| What a player or the Storyteller is shown          | `rules/test/views`                                    |
+| Autoplay                                           | `rules/test/autoplay`                                 |
+| A whole random game                                | `rules/test/games`                                    |
+| The server: sockets, HTTP, sessions, the store     | `server/test`                                         |
+| A screen, under the same folder as it has in `src` | `web/test/<folder>`, with views from `test/views.ts`  |
+| The pieces fitting together in a browser           | `web/e2e`                                             |
 
-- **Do not grow the suite for its own sake.** The owner found a suite of over 1,000 tests too big. Prefer, in this order: a
-  stronger assertion in an existing test, one more case in an existing table or loop, a new `it`. A looped case must
-  name itself when it fails: give `expect` a label.
-  Note from the owner: I'm agnostic to test count. I just want the suite to be well designed. Part of that does mean enough tests, but enough well constructed tests.
-- **A test states behaviour.** It should read as a rule of the game or of the app. Never copy the implementation into
-  the expected value, never export something only for a test, and don't chase one mutant with one test. A group of
-  survivors in one function usually shows one missing rule.
-- **Every new test must be seen to fail.** Break the line it is for, watch it fail, and put the line back. Do that in a
-  clone, so an interrupted run never leaves the working copy broken.
-- **Watch for tests that cannot fail**: an assertion on a decision or field that no longer exists, `Object.keys` on a
-  `Map`, or an `expect` inside a branch or loop that never runs. The audit found several.
-- **Fix the bugs you find.** Write the test that fails, fix the cause with the smallest change that is right, and list
-  it under [Progress](#progress). It is a bug when the app crashes, loses or leaks something, contradicts itself, or
-  breaks a rule that the role's own text, its wiki page or [rulings.md](rulings.md) states. Those decide what is right,
-  not what the code now does: never write a test that keeps a wrong answer in place.
-- **Don't settle what isn't settled.** Where the rules are silent or disagree, or a fix would change what people see on
-  purpose, or would break saved games, it goes under [For the owner](#for-the-owner).
-- **Change the source only to fix a bug**, or to pull logic out so it can be tested with nothing about it changing. List
-  those under [Progress](#progress) too. No new features, dependencies or visible UI, and no code removed because no
-  test reaches it.
-- **Engine paths for future official roles stay, and so do their tests.** Travellers, Fabled and Loric, recording
-  nominations, votes, statements and madness, prompts, and the hooks in [mechanics.md](mechanics.md) are unused on
-  purpose. A gap there is closed with a throwaway character in `rules/test/framework`, not by deleting code. New
-  console UI is built hidden.
-- **Lil' Monsta is not a day event.** Keep it off the Day tab and out of `web/e2e/day-events.spec.ts`.
-- Never add a coverage or Stryker ignore comment to get past a number. A line that truly can't be reached is
-  listed with its reason (see [Survivors that are left](#survivors-that-are-left)).
+`protocol` has no tests of its own: its schemas are tested from `rules/test/core`.
 
-### Where a test goes
+## Writing a rules test
 
-| What                                               | Where                                                |
-| -------------------------------------------------- | ---------------------------------------------------- |
-| One role or jinx                                   | `rules/test/roles/<role>.test.ts`, `jinxes.test.ts`  |
-| A topic that cuts across roles                     | `rules/test/scenarios`                               |
-| Commands, saving, schemas                          | `rules/test/core`                                    |
-| A hook no current role uses                        | `rules/test/framework`                               |
-| A whole random game                                | `rules/test/games`                                   |
-| Autoplay                                           | `rules/test/autoplay`                                |
-| A screen, under the same folder as it has in `src` | `web/test/<folder>`, with views from `test/views.ts` |
+Read `rules/test/scenario.ts` first. Most rules tests are written in it:
 
-`rules/test/scenario.ts` is the language most rules tests are written in. Read it first.
+```ts
+const cast = { ann: 'goon', bo: 'poisoner', cy: 'imp', di: 'empath', ed: 'butler' };
 
-## How to measure
+it('the first chooser is drunk and the Goon takes their alignment', () => {
+  const s = scene(cast)
+    .start()
+    .submit({ bo: ['ann'], ed: ['ann'] })
+    .dawn();
+  expect(s.alignment('ann')).toBe('evil');
+  expect(s.impaired('bo')).toBe(true);
+  expect(s.impaired('ed')).toBe(false);
+});
+```
 
-Coverage, with the uncovered lines listed: `npm run test:coverage`.
+- The keys of the cast are the seats, in order. `t1`-`t9`, `o1`-`o3`, `m1`-`m3` and `d1`-`d2` are plain characters with
+  no ability (`test/helpers/plain.ts`): use them for seats the test doesn't care about, so no real ability gets in the
+  way.
+- Options: `believed` for what a player was told they are (a Drunk), `fields` for setup choices, `extra` for roles on
+  the script but not dealt.
+- The scene drives the game: `start`, `submit`, `review`, `answer`, `dawn`, `dusk`, `nextNight`, `execute`, `kill`,
+  `nominate`, `prompt`. It reads it back: `alive`, `dead`, `character`, `alignment`, `impaired`, `inbox`, `row`,
+  `truth`, `final`, `winners`. `s.g` is the whole game when you need more.
+- Some engine facts that catch people out:
+  - an execution kills at dusk; `kill` (the Storyteller's Dead button) kills at once;
+  - a new character keeps the player's alignment (ruling "A new character keeps its alignment").
+- Habits that save time:
+  - character changes commit at dawn;
+  - questions are answered only in review (`.review()` first), and a phone shows them only then;
+  - `set_believed` needs a role on the script that the cast does not hold (a plain `t1` works);
+  - a Storyteller `add_condition` lasts until dusk: to make someone drunk or poisoned on a later night, use a Poisoner;
+  - to read what autoplay or a seed draws, clone the state, set `phase.seed` and call `resolveNight` (see
+    `roles/grandmother.test.ts`, `autoplay/day.test.ts`).
+- Check what a person could see: the state, the log, the history, the inbox, the view. Check `history` entries with
+  `toMatchObject`, reason included.
 
-Mutation testing makes one small mistake in the code, runs the tests, and sees whether any of them fails. A mistake that
-none of them notices is called a survivor. The tool is Stryker. It is not set up in the repository, and stays out of its
-`package.json`. Run it **in a clone outside the repository**, because it rewrites the source in place while it runs. (It
-must, as `@ct/rules` is linked to its own folder.) These steps were tried from a clean clone:
+### Made-up characters
+
+The engine has paths for official roles that are not built yet: Travellers, Fabled and Loric, prompts, recording
+nominations and votes, madness, and the hooks in [mechanics.md](mechanics.md). They stay, and so do their tests. A path
+no current role reaches is tested with a throwaway character registered in the test, as
+`rules/test/framework/mechanics.test.ts` does:
+
+```ts
+function fake<S>(def: Parameters<typeof defineRole<S>>[0]): RoleId {
+  registerRole(defineRole<S>(def) as RoleDef);
+  return def.id;
+}
+```
+
+Give it an id starting `x-` so it can never be taken for a real role.
+
+### Random games
+
+`rules/test/games` plays whole random games with every Storyteller command and checks hidden information, saving,
+replay, and that a kept resolution is what a fresh one would be. `FUZZ_GAMES` (100 by default, 2,000 nightly) and
+`FUZZ_SEED` control them; a failure names its seed, so `FUZZ_SEED=<seed> FUZZ_GAMES=1 npm test` plays it alone. Leave
+the default count alone: variety finds bugs here, volume does not.
+
+## Writing a server test
+
+`server/test/helpers/client.ts` is a headless client: the same HTTP calls and socket messages a phone makes. Start a
+server with `start(testConfig())`, close every one you open in `afterEach`, and drive it as players would. Use fake
+timers rather than real waits of a few milliseconds: real ones make a branch covered on some runs and not on others.
+
+## Writing a web test
+
+- Build views by hand with `web/test/views.ts`, as the server would send them. The web never imports the rules.
+- Mock the store's hooks (`useCommand`, `useGame`, `useNames`) and check the **command that is sent**, not the
+  component's state.
+- Find things as a person does: by role and label (`getByRole('button', { name: 'Dead' })`), not by class or test id.
+- The store, the router and the socket are tested through a fake socket (`web/test/app`), because every other test
+  mocks them.
+- Logic inside a screen (the waiting games' moves and scores, say) is tested as plain functions.
+- The browser tests in `web/e2e` are the proof that the pieces fit. They count towards no coverage figure and are not a
+  reason to skip the unit test of a rule a screen decides. Lil' Monsta is not a day event: keep it out of
+  `day-events.spec.ts`.
+
+## Bugs
+
+It is a bug when the app crashes, loses or leaks something, contradicts itself, or breaks a rule the role's text, its
+wiki page or [rulings.md](rulings.md) states. Write the test that fails, then fix the cause with the smallest change
+that is right. Where the rules are silent or disagree, or a fix would change what people see on purpose or break saved
+games, don't settle it: ask the owner, and record the answer in [rulings.md](rulings.md).
+
+## Running
+
+```sh
+npm test                        # every package
+npm run test:coverage           # with the lines no test runs listed; what CI runs
+npm run test:e2e -w @ct/web     # browser tests, after npm run build
+npx vitest run test/roles/goon.test.ts   # one file, from inside a package
+```
+
+Node 22, or `./dev.sh <command>` to run in a container. Without Node on the host, run one command in one package with:
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e FUZZ_GAMES -e FUZZ_SEED \
+  -v "$PWD":/app -w /app/packages/rules node:22-bookworm-slim npx vitest run test/roles/goon.test.ts
+```
+
+The browser tests need the Playwright image (`mcr.microsoft.com/playwright`) with Node 22 first on the `PATH`, the
+version `better-sqlite3` is built for.
+
+## Checking a test can fail
+
+Break-check in a clone outside the repository, never the working copy:
+
+1. Make a clone once (`git clone . ../verify && cd ../verify && npm ci`).
+2. Before each check, copy the working tree's `packages/*/src` and `packages/*/test` over the clone's (delete and copy,
+   so a removed file goes too).
+3. In the clone, break the line the test is for: flip the condition, drop the call, return the other value.
+4. Run the one test file. It must fail. Then put the line back.
+
+Never copy anything from the clone back.
+
+## Mutation testing
+
+Mutation testing makes one small mistake in the code, runs the tests, and sees whether any test fails. A mistake no
+test notices is a **survivor**. The tool is Stryker. Coverage finds the code no test runs; only mutation testing finds
+the code whose result no test checks.
+
+Run it on a file when you write or change a rule of any weight, and over a whole package now and then. Every survivor
+gets a test, or a row under [Survivors that are left](#survivors-that-are-left) with one of three reasons:
+
+- **no difference**: the change alters nothing anyone could see;
+- **can't happen**: the code guards against something no game can reach (and the guard itself is still run by a test);
+- **future role**: the path is for a role that does not exist yet and has no made-up character.
+
+"Hard to test" is not a reason. Most survivors are conditions (a condition turned to `true` or `false`, or `&&`, `||`
+and `??` swapped), so the missing test is usually the case where the rule does not apply.
+
+### Setting it up
+
+Stryker is not in the repository's `package.json`, and stays out. Run it **in a clone outside the repository**, because
+it rewrites the source in place while it runs (it must, as `@ct/rules` is linked to its own folder):
 
 ```sh
 git clone <this repository> ../mutants && cd ../mutants && npm ci
@@ -108,8 +220,7 @@ cd packages/rules      # add the two files below, then:
 npx stryker run --mutate "src/roles/mayor.ts"
 ```
 
-`vitest.stryker.config.ts`. The random games are left out, because they are slow and only the hand-written tests are
-being measured:
+`vitest.stryker.config.ts` leaves out the random games, which are slow and not what is being measured:
 
 ```ts
 import { defineConfig } from 'vitest/config';
@@ -130,554 +241,63 @@ export default defineConfig({
   "coverageAnalysis": "perTest",
   "ignoreStatic": true,
   "inPlace": true,
-  "concurrency": 8,
+  "concurrency": 3,
   "timeoutMS": 60000,
   "disableTypeChecks": true,
-  "mutator": { "excludedMutations": ["StringLiteral", "ObjectLiteral", "Regex", "UpdateOperator"] },
   "reporters": ["clear-text", "json"],
   "jsonReporter": { "fileName": "mutation.json" }
 }
 ```
 
-- One file takes about 2 minutes, nearly all of it the first run of the tests. All of `rules/src` is 11,785 mutants,
-  some 7,400 of them run. Expect about two hours. Work file by file, and do the whole package at the start and the end.
+Every mutator is on. A first look at a new area can add
+`"mutator": { "excludedMutations": ["StringLiteral", "ObjectLiteral", "Regex", "UpdateOperator"] }` to see the logic
+first. In `rules` a string is often a role id, a condition or an alignment, so turn strings back on before calling an
+area done.
+
+### Running it
+
+- **A clone holds only what is committed.** Before every run, replace `packages/*/src`, `packages/*/test` and
+  `packages/web/e2e` in the clone with those of the working tree (delete and copy, so a removed file goes too). That
+  also undoes a stopped run, which leaves the clone's source mutated. Never copy anything back.
+- Narrow it: `--mutate 'src/roles/**/*.ts'` for an area, `--mutate src/setup/rules.ts:146-160` for some lines, which is
+  far quicker. One file takes about 2 minutes, nearly all of it the first run of the tests. One area takes 30 to 80
+  minutes on 4 cores; all of `rules/src` about two hours.
 - Give `timeoutMS` room and leave the machine some cores. With a 15-second limit and every core busy, mutants timed out
   that in fact survived, and a timeout counts as caught. Rerun timeouts on their own before believing them.
-- **A clone holds only what is committed.** Before every run, replace `packages/*/src` and `packages/*/test` in the clone
-  with those of the working tree (delete and copy, so a removed test goes too). That also undoes a stopped run, which
-  leaves the clone's source mutated. Never copy anything back.
-- The four kinds left out are the second pass. In `rules` a string is often a role id, a condition or an alignment, so
-  `StringLiteral` and `ObjectLiteral` matter: they were a third of the sample. Turn them on once the first pass is clean.
-- `ignoreStatic` skips code that runs at import, which covers much of each role's definition (its night order, flags and
-  type). The sheet-order and count tests cover part of that. Check what they miss by hand.
-- The recipe has not been tried on `server` (native SQLite, real sockets) or `web` (jsdom). Start there with the files
-  that need neither.
-
-## Rules
-
-### Survivors
-
-A sample of 1,499 mutants (20% of those in roles and jinxes, 7% of the rest) left 943 to run. **270 were caught by no
-hand-written test.** The old suite, before the audit, let the same 270 through. Many of them will turn out to change
-nothing anyone could notice. The sample shows where to start, worst first. A file that isn't listed was sampled
-thinly, not cleared, so do the whole package.
-
-| File                                                | Caught | Missed |
-| --------------------------------------------------- | ------ | ------ |
-| `night/run.ts`                                      | 59     | 16     |
-| `views/project.ts`                                  | 24     | 16     |
-| `phases/autoplay.ts`                                | 26     | 15     |
-| `roles/damsel.ts`                                   | 20     | 13     |
-| `roles/godfather.ts`                                | 27     | 12     |
-| `roles/lib.ts`                                      | 16     | 12     |
-| `roles/grandmother.ts`                              | 4      | 10     |
-| `setup/rules.ts`                                    | 23     | 10     |
-| `phases/day.ts`                                     | 21     | 9      |
-| `roles/cannibal.ts`                                 | 19     | 8      |
-| `roles/moonchild.ts`                                | 20     | 7      |
-| `roles/fortune-teller.ts`, `roles/virgin.ts`        | 17     | 12     |
-| `roles/mezepheles.ts`, `phases/night.ts`            | 21     | 12     |
-| `roles/mayor.ts`                                    | 6      | 6      |
-| `roles/golem.ts`, `views/steward.ts`                | 17     | 10     |
-| `abilities/define.ts`                               | 0      | 5      |
-| `roles/mathematician.ts`, `roles/juggler.ts`        | 27     | 10     |
-| `roles/lil-monsta.ts`, `phases/setup.ts`            | 44     | 10     |
-| `roles/devils-advocate.ts`, `roles/inquisitor.ts`   | 14     | 8      |
-| `night/wake.ts`, `night/story.ts`                   | 9      | 8      |
-| `jinxes/al-hadikhia-mastermind.ts`, `night/info.ts` | 12     | 7      |
-
-Low counts with a poor ratio are as telling as the long ones: `grandmother`, `mayor`, `mathematician`, `goon`
-(2 caught, 3 missed), `night/story.ts` and `abilities/define.ts`. Checked in full afterwards, `mayor.ts` scores 56%:
-42 caught, 33 missed, two thirds of them in the conditions of its win (lines 51 and 52) and the answer it recommends
-(lines 29 and 30).
-
-Most survivors are conditions: 138 of the first 273 were a condition replaced by `true` or `false`, and 27 a logical
-operator (`&&`, `||`, `??`) swapped for another. So the missing test is usually the case where the rule does **not**
-apply: the ability of someone else, the wrong night, the dead holder, the drunk one, the second time.
-
-### Lines no test runs
-
-None, since 4 Dec. The last five (`roles/godfather.ts:67`, `roles/moonchild.ts:108-110`, `setup/deal.ts:154`, each a
-guard no current game reaches) are tested by calling them directly, or with a character made up in the test. Every
-package is held to 100% of lines, in CI too (owner, 4 Dec): a new line no test runs fails the build, so untested lines
-do not pile up again. The 104 branches no test takes in `rules` are not listed one by one. Stryker's mutants of
-conditions, `?.` and `??` cover the same ground, and every one of those that survived has a row under
-[Survivors that are left](#survivors-that-are-left).
-
-### Random games
-
-In good shape. They play full tables with every Storyteller command but `resolve_prompt`, and check hidden information,
-saving, replay, and that a kept resolution is what a fresh one would be. A prompt could be played too, with a
-throwaway character that asks one. `storyteller-games.test.ts` and `autoplay-games.test.ts` play only legal games, which
-is their point. Leave `FUZZ_GAMES` as it is: variety found bugs here, and volume did not.
-
-## Server
-
-1. **Run the mutation check.** It has never been done. Start with `limits/limits.ts`, `cards/rules.ts`,
-   `auth/sessions.ts` and `games/manager.ts`, which need no sockets.
-2. **Close the lines no test runs:**
-
-   | File               | Lines                                          |
-   | ------------------ | ---------------------------------------------- |
-   | `ws/hub.ts`        | 72-74, 107-109, 142, 153-154, 188-189, 234-242 |
-   | `app.ts`           | 78-90, 92-94                                   |
-   | `http/routes.ts`   | 93-96, 109-110, 145-146                        |
-   | `limits/limits.ts` | 89-91                                          |
-   | `cards/tables.ts`  | 98, 286                                        |
-   | `main.ts`          | all 33: start it once, as a process            |
-
-3. **Make the card tables deterministic.** `cards-tables.test.ts` uses real timers of a few milliseconds, and two
-   branches (`cards/rules.ts:208`, `cards/tables.ts:100`) are covered on some runs and not on others. Use fake timers,
-   or give those two their own tests.
-
-## Web
-
-This is the biggest gap.
-
-1. **Measure the right files.** The 65.5% counts `e2e/*.ts` and `playwright.config.ts`, 182 lines that are not the app.
-   Set `coverage.include` to `src/**`. The app alone is 67.6%, with about 1,856 lines to go.
-2. **Test what every screen stands on:** `app/store.tsx`, `app/router.ts`, `app/App.tsx` and `app/http.ts`. Other tests
-   mock the store, so a mistake in it is invisible today. Test it through a fake socket, as `test/app/socket.test.ts`
-   does, and cover: the first connection, a lost one and its return, a refused command, two commands at once, a stale
-   app version, a removed session, and the wrong password.
-3. **Then the screens, by lines that no unit test runs:**
-
-   | File                                    | Not run              |
-   | --------------------------------------- | -------------------- |
-   | `storyteller/Setup.tsx`                 | 193 of 521           |
-   | `player/PlayerApp.tsx`                  | 185 of 269           |
-   | `player/Join.tsx`                       | 158 of 158           |
-   | `storyteller/Day.tsx`                   | 105 of 626           |
-   | `storyteller/Night.tsx`                 | 103 of 105           |
-   | `storyteller/Review.tsx`                | 57 of 401            |
-   | `storyteller/Story.tsx`, `Lobby.tsx`    | 46 of 169, 45 of 64  |
-   | `player/parts.tsx`                      | 24 of 145            |
-   | `steward/Lobby.tsx`, `Night.tsx`        | 19 of 54, 17 of 71   |
-   | `storyteller/Grimoire.tsx`, `ui/ui.tsx` | 18 of 382, 18 of 212 |
-   | the rest of `steward` and `storyteller` | under 10 each        |
-
-   Branches matter as much as lines: `Review.tsx` has 52 that no test takes, `Grimoire.tsx` 37 and `Day.tsx` 29.
-
-4. **The games players wait with:** `games/MiniGame.tsx` (203), `Game2048.tsx` (189), `CrazyEights.tsx` (128) and
-   `NightGames.tsx` (34), none of which any unit test runs. Moving and merging tiles, scoring, and losing are logic:
-   test that as plain functions. Drawing needs only a check that it shows up, and gives way when the player has
-   something to do.
-5. **Run the mutation check** on `scriptFile.ts`, `circle.ts`, `router.ts`, `socket.ts`, the store, and `Picker.tsx`.
-   For the rest of the screens coverage and review are enough.
-6. **Browser tests.** The 6 in `web/e2e` count towards no coverage figure, so a screen they walk through still reads as
-   unrun. They are the proof that the pieces fit. They are not a reason to skip the unit test of a rule a screen decides.
-   A good test finds things as a person does, by role and label, and checks the command that is sent.
-
-## For the owner
-
-Questions that aren't settled. Don't test these as right or wrong until they are. Add to the list.
-
-- The ⓘ (`Info` in `web/src/ui/ui.tsx`) opens on focus and toggles on click. A tap that also focuses the button, as
-  Chrome on Android does, opens it on the focus and closes it on the click, so a tap shows nothing; the code's own
-  comment says a tap opens it. `onClick={() => setOpen(true)}` would make a tap always open it (a blur closes it).
-  Left as it is because jsdom cannot show what a real phone does; the test covers focus, hover and a tap that does not
-  focus.
-  FROM THE OWNER: the fix makes sense, go for it.
-  Done (3 Dec): a click now always opens it; see Bugs fixed.
-
-- A Philosopher who gains the Juggler on night 1 never gets the Day tab's question: the Juggler's day is always day 1
-  (`juggler.ts`, `ctx.n === 1`). The wiki says "your 1st day". Is that the game's first day, or the first day they
-  have the ability?
-  FROM THE OWNER: thats a bug that should be fixed then. a philosopher who becomes the juggler on night 3 for example, should have the 'did they juggle' toggle in the day menu for the storyteller, and a night ability to enter their guesses.
-  Done (3 Dec): see Bugs fixed.
-
-- Forcing a game back to setup (Grimoire, "Force a phase") clears the old day and night records when the first night
-  begins. Nothing in either command resets who is dead, conditions, the suggested ends of the game, or a Traveller who
-  was exiled. "Play again" resets them all. Should a forced setup too?
-  FROM THE OWNER: leave the forced setup as is.
-
-- A Philosopher who gains the Goon's ability does nothing when chosen: `goon.ts:15` acts only for the Goon dealt as a
-  character (`origin.kind !== 'character'` returns). By the Philosopher's text they "gain that ability", so the first
-  player to choose them would be drunk and the Philosopher would take their alignment. Nothing in
-  [rulings.md](rulings.md) says which. Left as it is, untested either way.
-  FROM THE OWNER: fix it, and check a Cannibal who eats the Goon, which may have the same issue.
-  Done (3 Dec): it did; both fixed. See Bugs fixed.
-
-- `Reader.eventsAt` (`rules/src/derive/reader.ts`) was called by nothing.
-  FROM THE OWNER: if it really is used by nothing then you can remove it.
-  Done (3 Dec): removed; nothing else referred to it.
-
-## Progress
-
-Keep here, briefly: where the work stands, the next step, the figures last measured, bugs fixed (what, where, the
-test), and source changed for testing.
-
-### Handover (4 Dec): read this first
-
-**Done.** `rules` first pass: every file worked through, and every survivor of the last run over `setup`, `derive`,
-`jinxes`, `abilities` and `dispatch.ts` has a test or a row. `server`: mutation run twice; the second (3 Dec, late) scored
-93.2% (`auth` and `store` 100%), and every survivor of it now has a test or a row, each found by breaking the line by
-hand. `rules/src/views`: Stryker scored 57.8% before its tests (4 Dec); every survivor now has a test or a row, each
-found by breaking the line by hand. `web`: 99.96% of lines, 92.1% of branches in `src` (3 Dec). Owner questions answered so far are applied.
-
-`rules` second pass (strings and objects on, for `roles`, `jinxes`, `night` and `phases`): five Stryker runs, and every
-survivor of the last has a test or a row (see 4 Dec, late).
-
-**Shipped separately.** Branch `fix/rules-bugs` (every bug fix and the tests up to 3 Dec, late) was merged into `main`
-as #62 on 4 Dec, and `main` merged back into `test-audit`. Work since is committed on `test-audit`, not pushed.
-
-**Next.** Nothing left under [Done means](#done-means): every box ticked 4 Dec. The one task left over is in the
-backlog: the night's record of who was impaired needs a new system.
-
-**How the work was done.** Node is not on the host: everything runs in Docker (`node:22-bookworm-slim`; an image with
-`procps` added for Stryker). Three clones beside the repo: `../verify` to break a line and run its tests, `../mutants`
-for Stryker (Stryker added to its root `package.json`), each refreshed by copying `packages/*/{src,test,e2e}` over.
-A break-check: put one mutant in `../verify`, run the test files that should catch it, see a test fail, put it back.
-Stryker can be limited to lines (`--mutate src/setup/rules.ts:146-160`), which is far quicker than a whole folder.
-Its reports run against the tests as they were when it started, so re-check a survivor before writing its row.
-
-### 4 Dec, end: the final checks
-
-- `npm test` ten times in a row: all passed (1,054 + 147 + 349 tests), 119 to 134 seconds each.
-- Coverage: `rules` 99.93% of lines, 97.56% of branches; `server` 100% and 98.52%, the same on five runs; `web` 99.96%
-  and 92.1%. Then the last 7 lines no test ran (5 in `rules`, 2 in `web`) got tests: every package now runs 100% of its
-  lines, and the floors are 100% of lines in all three (owner, 4 Dec), with branches at `rules` 97.5, `server` 98, `web` 92.
-- `typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` pass. Browser tests: 6
-  passed. (Run in the Playwright image `v1.65.0-noble` with Node 22, the version `better-sqlite3` is built for.)
-
-### 4 Dec, late: the second pass of `rules`
-
-- First run, strings and objects only (every other mutator off: the first pass covered them): `jinxes` 80.5%, `night`
-  81.4%, `phases` 79.2%, `roles` 63.4%; 601 survived or not run. Most blanked out a word somebody reads: a log line, a
-  picker's title, a field's label, a refusal.
-- So the harness now checks words everywhere, in `test/helpers/words.ts`. After every command the tests send, the whole
-  game, the reply and, in review and by day, the Storyteller's console; every refusal; and every phone a test opens:
-  no string is blank, except in the few fields named there with why (an action's outcome, a description, typed text,
-  the autoplay record's lines with no heading, the Balloonist's memory of a player with no character). A prompt may be
-  blank only in a game with a Cannibal, whose hidden pickers ask in no words, or with a role made up in a test. No
-  string says `undefined`, `NaN`, `[object Object]` or `(nobody)`, the name of an id that is no player.
-- Second run, with the first version of that check (words in titles, labels, lines, reasons and refusals only):
-  `jinxes` 82.9%, `night` 83.6%, `phases` 80.9%, `roles` 78.6%; 402 left. Of those, every refusal no test sent now has
-  a test (`day-commands`, `night-commands`, `setup-commands`, `lobby`, autoplay `commands` and `deal`), and the
-  night held back by an unanswered day action has one in `framework/mechanics.test.ts` (only a future role can do it:
-  the Cannibal's answer is always filled in).
-- Runs 3 and 4 with the full words check and those tests; then a test, or a row, for each survivor; then run 5:
-  **`jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3%** (196 survived, 25 not run). Every one of those 196
-  now has a test written after the run started that catches it (each break-checked), or a row in
-  [Survivors that are left](#survivors-that-are-left). Most rows are in groups: a state or a key that no reader tells
-  apart, an ability's only condition type, the reason for a revival by day (the day's log is not kept).
-- Bugs found on the way, all fixed with tests (see Bugs fixed): an evil Traveller told "The Demon is: ." with no Demon;
-  the Balloonist's "di ()"; the Cannibal keeping a perceived-only ability after a real meal of the same character; a
-  new character resetting alignment (owner's ruling, 4 Dec: it keeps it).
-- Owner decisions, 4 Dec: a log line that carries a name, a number or a result is tested for it; a fixed line's wording
-  is not (rows). The night's record of who was impaired needs a new system ([backlog](backlog.md)).
-
-### 4 Dec: the views, and web mutation again
-
-- Web step 5 again: 94.0% over `scriptFile`, `circle`, `router`, `socket`, the store and `Picker` (30 survived, 1 not
-  run). Every survivor already had a row but one, `Picker.tsx:188`, now a row too.
-
-- Stryker over `rules/src/views`: 57.8% (302 survived). Two new test files, `test/views/steward.test.ts` and
-  `test/views/project.test.ts`, cover the steward's console field by field (the night's clock, the day, what the table is
-  told, the public story, the end, the roster), a player's phone (the phase, their own part, the table), the Storyteller's
-  console (the roster, impairment, the board, the review, notes, day actions, the Storyteller's own characters) and the
-  story day by day. Each was seen to fail by breaking the lines by hand; rows for the rest.
-- A break-check over the whole suite is slow (each mutant runs every test file): check first against the view tests,
-  then only the misses against the rest.
-
-### 3 Dec, late: the Vigormortis, and the server's second run
-
-- Bug: the Vigormortis' -1 Outsider (see Bugs fixed). Rules: setup counts now run in three steps (`late: true` and the new
-  `late: 'last'`); ruling "Setup counts in order".
-- `setup/rules.ts`, `reader.ts`, `dispatch.ts`: the last rows; two warning tests (no "Assigned types" with nobody seated,
-  the Marionette away from the Demon).
-- `server` Stryker again: 93.2% (was about 85%). New tests: the fullest table with room wherever it is in the list,
-  card ids a phone may send back at every table, a skip never shown as "drew 0", the drawn card the only one offered,
-  one seat with the turn, a bot drawing only one card and passing a +2 on, the day keeping a hand and the game's end
-  throwing it away, a late joiner kept from the cards, a card failure reported as the cards', another player's socket
-  not counted as yours, a stranger's socket sent nothing, the clock's timer (none when nothing is due, one, and not
-  early), and the default game never evicted. Rows for the rest.
-
-### 3 Dec (evening): the rest of `rules`, and `server`
-
-**`rules`, the rest.** Stryker over `setup`, `derive`, `jinxes`, `abilities`, `model` and `dispatch.ts` (run with the
-tests as they stood mid-sitting): `model` and `registry.ts` 100%, `define.ts` 95.9%, `dispatch.ts` 93.9%, `derive`
-88.9%, `setup` 78.3%, `jinxes` 71.4%. New: `core/setup-rules.test.ts` (checklist, warnings, the suggested deal and
-bluffs), `core/impairment.test.ts` (what impairs and what shields, with throwaway characters), `core/reader.test.ts`,
-`core/foundations.test.ts` (a role's defaults, the registry, a new game, moments, dispatch), and more in
-`autoplay/deal.test.ts`, `roles/al-hadikhia.test.ts`, `roles/mathematician.test.ts`, `scenarios/setup.test.ts` and
-`autoplay/game-end.test.ts`. "Reviving someone else changes nothing" (Scarlet Woman & Al-Hadikhia) revived nobody,
-since the second execution replaced the first: it now kills the player first and checks they come back.
-
-**`server`.** Stryker over `limits`, `cards`, `auth`, `games` and `store`, the first time: surviving were `auth` 20,
-`cards/rules.ts` 15, `cards/tables.ts` 77, `games` 56, `limits` 11, `store` 5. New: `store.test.ts`,
-`sessions.test.ts`, `live-game.test.ts` (one game driven directly with stand-in sockets), and more in
-`security.test.ts`, `cards-rules.test.ts` and `cards-tables.test.ts` (what each phone is shown, the bots' pace and
-moves, the notes, hand order at a second table). Coverage: 100% of lines, 98.35% of branches, the same on five runs in
-a row (V8 counts 137 or 138 branches in `tables.ts` from run to run; none is missed either way).
-
-**Source changed.** `Reader.eventsAt` removed, as the owner agreed: nothing called it.
-
-**Checked.** 20 new tests picked at random and read again: each states a behaviour and can fail, none repeats another.
-`typecheck`, `lint`, `boundaries`, `boundaries:selftest` and `check:role-ids` pass.
-
-### 3 Dec: where it stands
-
-`roles` re-measured after the merge: **80.5%** (2,167 killed, 6 timed out, 507 survived, 19 run by no test), up from
-77.2%. Then worked through, in order, with every new test broken against its line in `../verify`: damsel, moonchild,
-virgin, mezepheles, mathematician, inquisitor, golem, scarlet-woman, shabaloth, gossip, balloonist, flowergirl,
-devils-advocate, mayor, fortune-teller, mastermind, witch-king, witch, vigormortis, tea-lady, sailor, recluse,
-psychopath, goon, huntsman, philosopher, professor, ravenkeeper, po, seamstress, clockmaker, fool, marionette,
-al-hadikhia, farmer, and the one-line guards in the rest. What survives in them and should is
-under [Survivors that are left](#survivors-that-are-left). `witch.ts:40`, the "3 or fewer alive" check, is tested in
-`autoplay/day.test.ts` (3 alive and 4).
-
-**Roles done.** Re-measured at the end: **88.3%** (2,380 killed, 6 timed out, 302 survived, 14 run by no test), and four
-more of those killed by tests written after the run started. Every survivor left in `roles` is listed below with its
-reason; the earlier files (`godfather`, `grandmother`, `lil-monsta`, `juggler`, `cannibal`) were re-checked and their rows
-renumbered. Stryker with `odds.test.ts` included confirmed the lines listed as caught by it.
-
-**`night` done.** Stryker over `src/night/**` (3 Dec, before this sitting's `night` tests): **83.4%** (1,375 killed, 254
-survived, 19 run by no test); `run.ts` 86.8%, `context.ts` 80.9%, `wake.ts` 79.1%, `info.ts` 75.4%, `story.ts` 33.3%.
-Every survivor in `night` now has a test (seen to fail) or a row below. New: `framework/info.test.ts` (bare pickers,
-plain labels, no legal choice), `framework/wake.test.ts` (choices checked, random answers, who wakes),
-`framework/context.test.ts` (two throwaway characters for the context's helpers), full story rows, and the evil team's
-first-night information under each policy.
-
-**`phases` done.** Stryker over `src/phases/**` (3 Dec, before this sitting's `phases` tests): **73.4%**; survivors
-`autoplay.ts` 151, `setup.ts` 85, `day.ts` 83, `night.ts` 49, `lobby.ts` 37, `define.ts` 2. `autoplay.ts` re-measured
-twice with `odds.test.ts` included, 156 survivors to 87, and every one of those 87 then tested or listed below. New:
-`core/lobby.test.ts`, `core/night-commands.test.ts`, `core/day-commands.test.ts`, `core/setup-commands.test.ts` and
-`autoplay/commands.test.ts` (each command's refusals and what it leaves), and more in `autoplay/day.test.ts` and
-`autoplay/game-end.test.ts`. Two bugs fixed (Bugs fixed): play again left a Traveller in the seating the phones show,
-and `assign_many` with an unknown character threw. **Next:** `views`, `setup`, `derive`, `jinxes`, `abilities`,
-`model`, `dispatch.ts`, `util` (one Stryker run); then `server` and `web`.
-
-Helpers this sitting (in the scratchpad, rebuild if gone): `d.sh <dir> <workdir> cmd` runs in `node:22-bookworm-slim`
-(`IMG=ct-node22-ps` for Stryker); `sync.sh <clone> [noroot]` copies `packages/*/{src,test,e2e}` (and the root
-`package*.json` unless `noroot`, which the `../mutants` clone needs, as it has Stryker added); `stryk.sh <name> <glob>`
-runs Stryker in `../mutants` to `mut-<name>.json`; `surv.py <report> <file>...` lists survivors with their lines;
-`bcm.py <pkg> <src> "<tests>" <mutants.json>` applies each `[old, new]` alone in `../verify` and says which the tests
-catch.
-
-### 3 Dec (afternoon): main merged in again
-
-`main` brought PR #61 (suggested characters now seated as the autoplay deal seats them, so the Marionette sits by the
-Demon) and dependency bumps (ESLint 10, autocannon 9, actions/checkout 7). Merge commit `bf6001c`; nothing overlapped the
-working tree. Lint, typecheck and the whole suite pass after it. PR #61's test was broken against its fix and fails as it
-should. Its other new part, ignoring warnings the table had with nobody given a character, had no test; added "a table
-already outside the normal range still gets a suggestion, with only that warning" (seen to fail).
-
-### 3 Dec: main merged in
-
-`main` (PR #60: Lil' Monsta, Godfather, Goon and Damsel fixes, and an npm audit fix) was merged into `test-audit`
-(merge commit `05cee45`); the working tree's changes were re-applied on top. The tests `main` brought were held to the
-rules here: the Lil' Monsta count test the audit had removed as a duplicate stays removed; "as the Godfather, keeps the
-Outsider choice" now checks the Grimoire, not the ability's state. The Damsel is no longer offered while nobody is the
-Damsel, so "Nobody is the Damsel now" (`damsel.ts:89`) can't be reached (listed below); the old test of it became "a
-guess recorded today stays on the Day tab after the Damsel is changed". `main` moved lines in `godfather.ts` and
-`lil-monsta.ts`: their rows under [Survivors that are left](#survivors-that-are-left) are to be checked again with
-Stryker.
-
-### Handover (26 Nov, evening): read this first
-
-**How far along.** Roughly 40% of the whole job by effort. By part:
-
-| Part                                             | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web step 1, full first-pass `rules` mutation run | Done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `rules`, first pass, file by file                | About 15% through. `roles`: grandmother, godfather, lib, lil-monsta, cannibal and juggler done (239 of 589 survivors in the `roles` run); 350 left. `night`: run done, 310 survivors (`run.ts` 174, `context.ts` 50, `wake.ts` 32, `story.ts` 28, `info.ts` 15, `evil-info.ts` 11); about 35 of the `run.ts` lines were worked through and listed from an earlier run (the `run.ts` rows in the table below), and the rest are still to do. Not started: `phases` (514 in the full run), `views` (366), `setup` (223), `derive` (83), `jinxes` (48), `abilities` (24), `model` (20), `dispatch.ts` (10), `util` (9). |
-| `server`                                         | Coverage done (100% lines, 98.0% branches, measured once). Mutation run, and the five-runs-in-a-row check, not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `web`                                            | Coverage met (99.7% / 91.5%). Mutation run once (86.9%), then survivors closed; re-run not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Second pass (strings and objects on)             | Not started.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Final checks                                     | Partly: typecheck, lint, boundaries, role ids and e2e passed on 26 Nov. Not done: timing, ten passes in a row, `FUZZ_GAMES=2000`, raising the floors, re-reading 20 tests.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-
-**The next step.** Go on with `roles` in this order (survivors per file in the `roles` run): damsel 28, moonchild 24,
-virgin 22, mezepheles 22, mathematician 21, inquisitor 17, scarlet-woman 16, shabaloth 15, gossip 14, balloonist 12,
-flowergirl 12, devils-advocate 11, mayor 11, fortune-teller 10, mastermind 10, witch-king 9, golem 8, vigormortis 8,
-witch 8, then the rest with 6 or fewer. The Damsel's survivors were being read when this was written: the briefing
-guards (`damsel.ts:33-43`), `onCharacterChange` (48), `onClaim` (68-70, autoplay), the take-back's `effective` (80),
-`every` versus `some` over two Damsels (87), and the `summary` (97). Then `night` from `mut-night.json`, then the rest
-of `rules`. Re-run each area after its tests are written (many survivors in the `roles` report are already killed by
-the tests written since) before listing what is left.
-
-**Confirmed 3 Dec.** Stryker over `godfather.ts` and `grandmother.ts` with `test/autoplay/odds.test.ts` included: 91.6%
-and 96.7%, every line listed as "caught by `odds.test.ts`" killed. `night/run.ts` with it included: 86.4% (905 killed,
-134 survived, 9 run by no test), to be worked through with the rest of `night`. (Stryker's `--mutate` takes one
-comma-separated list; given twice, only the last counts.)
-
-**Helpers used** (in the session's scratchpad, which may be gone; rebuild them from this). Node runs in Docker:
-`docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e FUZZ_GAMES -e FUZZ_SEED -v
-<repo>:/app -w /app/<package> <image> <command>`, with `node:22-bookworm-slim` for tests and an image with `procps`
-added (`ct-node22-ps`) for Stryker. Two clones sit beside the repository: `../mutants` (for Stryker) and `../verify`
-(for break-checks). Before using either, delete and re-copy `packages/*/src`, `packages/*/test` and `packages/*/e2e`
-from the working tree. A break-check: copy the tree into `../verify`, change one line with `sed`, run `npx vitest run
-<test file> -t <name>` there, expect it to fail, and put the line back. A Stryker run of one area: `npx stryker run
---mutate 'src/roles/**/*.ts'` in `../mutants/packages/rules`, then read the survivors from `mutation.json` (each
-mutant has `status`, `location` and `replacement`). One area takes 30 to 80 minutes on 4 cores.
-
-**Habits that saved time.** The scenario language: character changes commit at dawn; questions are answered only in
-review (`.review()` first), and a phone shows them only then; `set_believed` needs a role on the script that the
-cast does not hold (a plain `t1` works). A Storyteller `add_condition` lasts until dusk: to make someone drunk or
-poisoned on a later night, use a Poisoner. To read what autoplay or a seed draws, clone the state, set
-`phase.seed`, and call `resolveNight` (see `roles/grandmother.test.ts`, `autoplay/day.test.ts`). Before listing a line
-as "only autoplay reaches it", break it and run the autoplay tests: twice it turned out no test caught it.
-
-**Tests added this sitting** (each broken against its line in `../verify` first). Godfather: the first night asks
-only about the Recluse; poisoned, one Outsider swapped for one not in play; a script whose every Outsider is in play;
-the trigger's options; a dead Godfather; the target counts. `autoplay/odds.test.ts`: a drunk Godfather's lists, with
-three Outsiders on the script so every wrong list can be named. `scenarios/day-actions.test.ts`: the summaries and
-`effective` of a killing day action, forced either way, taken back after killing nobody, taking back nothing; curse
-switches: two cursed players with one taken back, a forced-fail curse taken back. `autoplay/day.test.ts`: only the
-cursed player dies, the Witch King's two curses, a poisoned Juggler told no more right than they guessed.
-`framework/mechanics.test.ts`: a Minion made the Demon keeps what they gained and what their old ability did
-(throwaways PASSER and SPOILER, using `handOverDemon`). Imp: the new Imp's notice. Mezepheles: the turned player's
-notice. Lil' Monsta: the checklist blocks, a Minion chosen then put in play, a forced start with none chosen, the
-parts made once, choosing nobody, the token moved by day; with the Scarlet Woman: her notice, the keeper choosing
-again once the token is moved, the locked token asks nobody. Cannibal: eating the Drunk makes nobody drunk; the
-grimoire's summary; the same character eaten again; a plan for another day or executee; a dead Cannibal; a script
-with nothing to fake. Juggler: the Day tab's reply, no row on day 2, a Recluse guessed as the Imp; the Cannibal's
-copy has no picker. Earlier in the sitting: `framework` throwaways for decision keys, titled results, condition data,
-several questions, pickers with no legal choice, granted abilities, jinx pairs and seat swaps; Drunk, Ravenkeeper,
-Vigormortis, Professor, Mathematician, Grandmother; staleOverride; deaths by day told at once; executions kept on the
-record. `rules` now has 737 tests (83 files), all passing.
-
-**Tooling notes (26 Nov).** Node is not on the host: run everything in `node:22-bookworm-slim` as `dev.sh` does, but
-without `-it`. Stryker needs `ps`, which the slim image lacks: build an image `FROM node:22-bookworm-slim` with
-`procps` added, or Stryker dies after the dry run with `spawn ps ENOENT`. The host has no `rsync`: sync a clone with
-`rm -rf` and `cp -r`. With 4 cores, Stryker runs with `concurrency: 3`.
-
-**Where it stands.**
-
-- Web step 1: done. `coverage.include` is `src/**`. Measured 67.6% of lines, 82.4% of branches.
-- Full first-pass mutation run of `rules`: done (26 Nov), but it ran against the tests as they were before this
-  work's `rules` tests: **69.1% caught** (5,428 killed, 15 timed out, 2,154 survived, 285 run by no test). That is
-  the figure before. Each package part is now run again as it is worked on: `roles` 77.2% (from 72.6%), `night` 81.0% (1,324 of 1,634, before its tests were worked on).
-- `server`: lines no test ran are closed (see below); card tables made deterministic; `main.ts` started as a process
-  (`test/main.test.ts`). Mutation check not yet run.
-
-**Server tests added.** `security.test.ts`: heartbeat drops a phone that stops answering pings; a message that is not
-JSON is ignored; `/api/config`; `/api/g/:code/session`; rejoin of a player not in the game; the password backoff's
-cap on addresses; serving the built client (and not, without one). `resilience.test.ts`: an error while checking an
-upgrade, while taking in a socket, and while letting one go. `cards-rules.test.ts`: draw and pass out of turn; a +2
-alone at the table. `cards-tables.test.ts`: fake timers throughout; a refused move answered to that player only; the
-end of a round shows no note (20 seeds, some ending just after a skip or a draw).
-
-**Rules tests added (lines only the random games ran, or none).** `framework/mechanics.test.ts`: prompts (asked by
-day, answered through `onPrompt`, refused twice), `ctx.chose` and `ctx.causes`, `characters` information, the
-Storyteller's characters in `catalog`. `core`: an internal error in `dispatch`; an unreadable snapshot.
-`scenarios/console-views.test.ts`: `catalog` in sheet order. `scenarios/drunk-and-poisoned.test.ts` (new): a poisoned
-Demon kills nobody, for each killing Demon (the No Dashii's kill had no test at all). `autoplay`: `nextChangeAt`; the
-bluff shortfall in `scriptFit`; a deal that cannot be found; `steward_remove`; `retry_night`; a dead Virgin
-nominated. Roles: poisoned Grandmother, Devil's Advocate (at night and by day), Huntsman, Mayor, Philosopher; Huntsman
-with no Townsfolk left; Witch after the Gambler dies first; Godfather's options; Marionette made the Demon; Balloonist
-with nobody of another type; Damsel told to a Demon made a Minion on day 1; Grandmother with nobody good. Review:
-accept all defaults, mark no action, take back a written answer; `remove_condition`; the Fortune Teller's suggested
-red herring; a drawn token taken back; an evil Traveller's first-night info; votes in the autoplay story; autoplay
-drawing a red herring for a Fortune Teller gained later.
-
-**Lines left that no hand-written test runs** (checked without `test/games`): `godfather.ts:65`, `moonchild.ts:108-110`
-(and `cannibal.ts:36`, since reached: a script with no good character to fake), each unreachable and listed under [Survivors that are left](#survivors-that-are-left);
-`deal.ts:150`, to be settled with the mutation run. Also added: `core/commands.test.ts` "a night choice", every reason
-a submitted choice is refused (no test had any of them). Mayor: the recommended bounce (heads or tails, never the
-Demon) and each condition of the win, one case each (the old table could not have failed: it left four alive); an
-evil Mayor wins for evil. Damsel: drunk or poisoned, nobody the Damsel any more, nothing to take back. Godfather: what
-wakes it and what does not, the Storyteller's ruling either way, poisoned, no Outsiders, a hidden Recluse sober or
-drunk, and the checklist (a -1 that no longer fits shows as +1).
-
-**Other checks (26 Nov).** `typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest` and
-`check:role-ids` pass. The browser tests pass (6 of 6), run in `node:22` with Chromium installed: the Playwright image
-ships Node 26, which cannot load the Node 22 build of `better-sqlite3`.
-
-**Web tests added.** `test/app/app.test.tsx` (new, with `probe.tsx`): the real store, router and App over a fake
-server and socket: first load, the default game, retries of config and session, joining, a wrong password, a lost
-connection and its return, a socket refused with and without a session, a removed player, a new build, a refused
-command, two at once, offline sends, the card table on a drop, and the consoles' URLs. `test/games` (new): 2048
-through its own save (slides, merges, score, best, swipes, no moves, 2048, saves), Crazy 8s, the game picker, and
-Lantern Slice on a stand-in canvas. `test/player/player-app.test.tsx`: the whole phone (tabs, lobby, watching,
-briefing, the night's lock and sheet, questions, the day, the end). `test/storyteller`: `night.test.tsx`,
-`lobby.test.tsx` (with the join link and QR), `setup-tab.test.tsx` (the whole Setup tab). `test/views.ts` gained
-`phone()` and `grimoire()`, whole views checked against their schemas. Then: `day-tab`, `review-answers`,
-`game-end-cards` (the hidden cards, switched on by mocking `SHOW_GAME_END_CARDS`), `join`, `router`, and more cases in
-`story`, `grimoire`, `console`, `ui` and `steward`. Every new test was broken against its line in the clone first.
-
-**Figures last measured (26 Nov, before the mutation runs end).** `web`: 99.7% of lines, 91.5% of branches in `src`
-(`main.tsx` left out of coverage: the browser tests run it). `server`: 100% of lines, 98.0% of branches (`main.ts`
-left out of coverage, run as a process by `test/main.test.ts`). `rules`: not yet re-measured.
-
-**Web mutation (step 5), first run:** 86.9% of 520 caught. The survivors were then closed with tests (`socket`,
-`store`, `scriptFile`, `circle`, `Picker`), or listed as making no difference. To be measured again at the end.
-
-**Bugs fixed.**
-
-- A character change during the game gave the player the new character's alignment: the Huntsman's Damsel made evil
-  became good again, and a Minion made good became an evil Demon (the Scarlet Woman, a starpass) or an evil Minion
-  (Lil' Monsta). They now keep their alignment (ruling "A new character keeps its alignment"). `roles/huntsman.ts`,
-  `roles/lib.ts`, `roles/lil-monsta.ts`, `jinxes/scarlet-woman-al-hadikhia.ts`; tests in `huntsman`, `scarlet-woman`
-  and `lil-monsta`.
-- A Cannibal who ate an evil player shown as a character, then a good player with that same character, kept the
-  first meal's ability as perceived only, so they still got made-up information; and the other way round, a real
-  ability stayed real after an evil meal. The "same ability again" shortcut now applies only when both meals were
-  good or both evil. `roles/cannibal.ts`; test in `roles/cannibal.test.ts` (found by the second Stryker pass).
-- An evil Traveller added with no Demon in play was told "The Demon is: ."; now "There is no Demon in play."
-  (`night/evil-info.ts` `demonLine`, used by `phases/day.ts`). The Balloonist named a player with no character as
-  "di ()"; now "di (no character)" (`roles/balloonist.ts`). Both found by the words check.
-- The Vigormortis could not be dealt, suggested or set up without a warning with 5, 7, 10 or 13 players: its -1
-  Outsider always added a Townsfolk, even with no Outsider to take away, so the counts came to one more than the
-  players. It also ran before a Baron's +2 when listed first. Now it takes an Outsider only when there is one, after
-  the rules that add them and before the Godfather's choice (`late: 'last'`, new). `roles/vigormortis.ts`,
-  `roles/godfather.ts`, `setup/rules.ts`, `abilities/define.ts`; ruling "Setup counts in order"; tests in
-  `roles/vigormortis.test.ts` (the old "removes an Outsider at setup" used 7 players, where there is none to remove,
-  so it passed with the bug).
-- A gained Goon ability did nothing: `goon.ts` acted only for the Goon dealt as a character, so a Philosopher who
-  chose the Goon, or a Cannibal who ate a real Goon, was never made drunk-on-choosing nor turned. Now any held Goon
-  ability works, and one only believed in (a Marionette who thinks they are the Goon, a Cannibal's evil meal) still does
-  nothing and puts no Goon line in the review. Tests in `roles/goon.test.ts`: the Philosopher, the Cannibal (real and
-  evil meal), and the Marionette.
-- The ⓘ could show nothing on a phone: a tap hovers and focuses the button (opening it) and then clicks it, which
-  toggled it shut. A click now always opens it; leaving it or tapping elsewhere closes it. `web/src/ui/ui.tsx`
-  (`Info`); test "a tap that hovers and focuses the button before its click leaves it open" in `web/test/ui/ui.test.tsx`.
-- Crazy 8s told a screen reader the top card's colour twice ("Top card: red red 5"). The label now names the colour
-  separately only for a wild. `web/src/games/CrazyEights.tsx`; test in `web/test/games/crazy-eights.test.tsx`.
-- The Mathematician counted a drunk or poisoned player whom the Storyteller had sent the truth anyway, against
-  [rulings.md](rulings.md) ("has had nothing go wrong"). Autoplay and a believed character already followed the
-  ruling. Now, in either mode, an ability whose every answer has a false version and was sent as the truth is not
-  counted; a confirmation, or an ability that tells nothing (a poisoned Imp), still is. `rules/src/night/run.ts`
-  (`act`); test in `rules/test/roles/mathematician.test.ts`.
-
-- The Juggler's 1st day was always day 1, so a Philosopher who gained the Juggler later was never asked or woken. The
-  owner ruled it a bug (under [For the owner](#for-the-owner)). Now it is the first day the holder has the ability.
-  `rules/src/roles/juggler.ts`; test "a Philosopher who becomes the Juggler later" in `roles/juggler.test.ts`; the
-  ruling added to [rulings.md](rulings.md).
-
-- In Storyteller mode, a drunk or poisoned Balloonist or Grandmother sent a true answer after all (a player of another
-  type than last night; a good player with their own character) was still counted by the Mathematician, against
-  [rulings.md](rulings.md) and against autoplay, which already left it out. Their true answers are only a note, so
-  nothing compared them. Now a role whose truth is a note lists its true answers (`truths`, beside `real`), and one of
-  them sent is not counted. `rules/src/night/context.ts`, `night/run.ts` (`act`), `roles/balloonist.ts`,
-  `roles/grandmother.ts`; tests in `roles/balloonist.test.ts` and `roles/grandmother.test.ts`.
-
-- The Mastermind's extra day ending with nobody executed did not end the game: it went on through a night with no
-  Demon, and good won only at the next dawn. The wiki says "if an evil player or no player is executed, declare that
-  the game ends and good wins". Now dusk on the extra day with no execution suggests a good win. `autoplay/game-end.test.ts`
-  had "good wins when the town wakes", which kept the wrong answer: changed to good winning at once.
-  `rules/src/roles/mastermind.ts`; tests in `roles/mastermind.test.ts` and `autoplay/game-end.test.ts`; ruling added.
-
-- "Play again" took Travellers out of the seats but left a Traveller who stayed to the end in the seating shown to
-  phones, at their old seat number, though the new game had no seat for them. Now the shown seating keeps only those
-  seated in the new game. `rules/src/phases/day.ts` (`playAgain`); test in `scenarios/grimoire.test.ts` ("Travellers
-  go").
-
-- Assigning several characters at once (`assign_many`) with a character id the game does not know threw inside the
-  engine ("Something went wrong.") instead of being refused: whether a character may be held twice was asked before
-  whether it was on the script. Now the script is checked first, and it is refused as "Invalid assignment.".
-  `rules/src/phases/setup.ts`; test in `core/setup-commands.test.ts` ("many at once").
-
-**Source changed for testing.** `rules/src/phases/autoplay.ts`: `decide` (who wins when two ends come at once) exported
-for `autoplay/game-end.test.ts`, nothing else about it changed. No real day ends two ways at once, so it cannot be
-reached through the game.
+- Read the survivors from `mutation.json`: each mutant has `status`, `location` and `replacement`.
+- A report is against the tests as they were when the run started. Check a survivor again, by breaking its line by hand
+  (see [Checking a test can fail](#checking-a-test-can-fail)), before writing its row.
+- Before listing a line as "only autoplay reaches it", break it and run the autoplay tests: twice no test caught it.
+- `ignoreStatic` skips code that runs at import, which covers much of each role's definition (its night order, flags
+  and type). The sheet-order and count tests cover part of that; check the rest by hand.
+- In Docker, Stryker needs `ps`, which `node:22-bookworm-slim` lacks: build an image `FROM node:22-bookworm-slim` with
+  `procps` added, or it dies after the dry run with `spawn ps ENOENT`.
+- `server` (native SQLite, real sockets) and `web` (jsdom) work with the same recipe, run from their own package folder.
+
+### Where the scores stood
+
+At the end of the test audit (4 December 2026), as a baseline to compare against:
+
+| Package  | Tests | Lines | Branches | Mutation score                                                                                |
+| -------- | ----- | ----- | -------- | --------------------------------------------------------------------------------------------- |
+| `rules`  | 1,056 | 100%  | 97.6%    | `jinxes` 87.8%, `night` 87.7%, `phases` 91.9%, `roles` 90.3% (all mutators on)                |
+| `server` | 147   | 100%  | 98.52%   | 93.2%                                                                                         |
+| `web`    | 350   | 100%  | 92.1%    | 94.0% over `scriptFile.ts`, `circle.ts`, `router.ts`, `socket.ts`, the store and `Picker.tsx` |
+
+`npm test` took 119 to 134 seconds on 4 cores in Docker.
+
+## Before you finish
+
+- [ ] Every new or changed line is run by a test, and `npm run test:coverage` passes.
+- [ ] Every new test was seen to fail.
+- [ ] Each test reads as a rule, and checks the case where the rule does not apply too.
+- [ ] No ignore comments, no exports for tests, no expected values copied from the code.
+- [ ] `npm run typecheck`, `npm run lint` and `npm run format:check` pass.
 
 ## Survivors that are left
 
-Every mutant still alive at the end goes in a table here: file and line, the change, and why no test should catch it.
-There are three good reasons: the change makes no difference to anything anyone can see, the code guards against
-something that can't happen, or the code is for a role that does not exist yet and has no throwaway character. "Hard to
-test" is not one.
+Every mutant still alive at the last run, with why no test should catch it. Add a row when you accept a new survivor,
+and remove one when its code goes or a test now catches it.
 
 | Where                                                                                                                                                                                                                                                                                                                                                                                         | Change                                                                                                                         | Why                                                                                                                                                                                                                                                                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1088,40 +708,3 @@ test" is not one.
 | `rules/src/phases/autoplay.ts:239`                                                                                                                                                                                                                                                                                                                                                            | the dusk judged as by day                                                                                                      | No difference: by then the Scarlet Woman has taken over or let go, so nothing holds the end back.                                                                                                                                                                                                |
 | `rules/src/phases/night.ts:117`, `night.ts:271`, `setup.ts:79`                                                                                                                                                                                                                                                                                                                                | the moment of the run made `{}` or of kind `''`                                                                                | No difference: `{}` gives the phase's own moment, and a kind of `''` keeps the number, which is all these runs date things by. (`night.ts:117` made `{}` with no number is caught.)                                                                                                              |
 | `rules/src/roles/flowergirl.ts:49`                                                                                                                                                                                                                                                                                                                                                            | the default `'yes'` made blank                                                                                                 | No difference: only autoplay records whether a Demon voted, and autoplay's night reads that directly, not the Day tab's default.                                                                                                                                                                 |
-
-## Done means
-
-Someone assessing the tests afresh should find nothing to call shallow. Check that with these, and raise the floors in
-each `vitest.config.ts` (`vite.config.ts` in web) to just under what is reached, so it stays that way.
-
-- [x] `rules`: every line and branch is run by a hand-written test, or listed above. First pass of mutation over all of
-      `src`: no unlisted survivor. Second pass, with strings and objects on: the same for `roles`, `jinxes`, `night` and
-      `phases`.
-- [x] `server`: at least 98% of lines and 97% of branches, the same on five runs in a row. No unlisted survivor in
-      `limits`, `cards`, `auth`, `games` and `store`.
-- [x] `web`: at least 95% of lines and 90% of branches in `src`. No unlisted survivor in the files under step 5.
-- [x] No file in any package is under 90% of lines, so a good average hides nothing. `server/src/main.ts` and
-      `web/src/main.tsx` only start things, so they are exempt: run them, but a process of its own isn't counted.
-- [x] Every new test has been seen to fail. At the end, 20 of them picked at random are read again from scratch: none
-      repeats another, and none can't fail.
-- [x] `npm test` takes no more than half as long again as it does now (about 70 seconds on the machine this was
-      measured on), and passes ten times in a row.
-- [x] A nightly-sized run passes from a seed not used before: `FUZZ_GAMES=2000 FUZZ_SEED=<new> npm test`.
-      Done 3 Dec, seed 20261203: 2,000 autoplay and 2,000 fuzzed games, all passed (13 minutes).
-
-All ticked 4 Dec, with the figures in [Where it stands](#where-it-stands). Every line of every package is run by a test;
-the branches of `rules` are not listed one by one (see [Lines no test runs](#lines-no-test-runs)). The 20 tests read again
-at the end were sampled from the diff since the start; none repeats another or could pass with the code broken.
-
-- [x] `npm run typecheck`, `lint`, `format:check`, `boundaries`, `boundaries:selftest`, `check:role-ids` and the browser
-      tests (`npm run test:e2e -w @ct/web`, after `npm run build` and `npx playwright install chromium`) pass.
-- [x] Every bug found on the way is fixed with a test, or is a question under [For the owner](#for-the-owner).
-- [x] Every figure in this file is the one last measured, and [Progress](#progress) says so.
-
-## Order
-
-1. Web step 1, then the full first-pass mutation run of `rules`: both give you the real list to work from.
-2. `rules`, file by file, worst first.
-3. `server`.
-4. `web` step 2, then the rest.
-5. The second pass of `rules`, and the final checks.

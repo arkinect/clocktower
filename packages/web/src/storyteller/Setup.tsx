@@ -43,7 +43,6 @@ export function Setup({ view }: { view: StorytellerView }) {
   const live = view.phase.kind !== 'lobby' && view.phase.kind !== 'setup';
   return (
     <div>
-      {!live && <AutoplayToggle on={false} />}
       {live && <Card tone="warn">The game is running. Changes here apply at once.</Card>}
       <div className={styles['columns']}>
         <div>
@@ -503,20 +502,28 @@ export function EvilInfo({
   );
 }
 
-/** Who runs the game: its Storyteller, or with autoplay a steward who plays it too. It can change until the deal. */
-export function AutoplayToggle({ on }: { on: boolean }) {
+/** Why the box is locked once the characters are dealt. */
+export const STEWARD_LOCKED =
+  'Fixed once the characters are dealt, so the deal cannot be redone by switching off and on.';
+
+/**
+ * Who runs the game: its Storyteller, or with autoplay a steward who plays it too. It heads the settings, and after the
+ * deal it stays there, locked.
+ */
+export function AutoplayToggle({ on, locked = false }: { on: boolean; locked?: boolean }) {
   const { run, pending } = useCommand();
-  return (
+  const box = (
     <label className={styles['check']}>
       <input
         type="checkbox"
         checked={on}
-        disabled={pending}
+        disabled={pending || locked}
         onChange={() => void run({ type: on ? 'leave_autoplay' : 'choose_autoplay' })}
       />
-      Autoplay
+      Steward
     </label>
   );
+  return locked ? <HoverTip text={STEWARD_LOCKED}>{box}</HoverTip> : box;
 }
 
 export function Settings({ view }: { view: StorytellerView }) {
@@ -534,6 +541,7 @@ export function Settings({ view }: { view: StorytellerView }) {
   });
   return (
     <Section title="Settings">
+      <AutoplayToggle on={false} locked={view.phase.kind !== 'lobby' && view.phase.kind !== 'setup'} />
       <EvilInfo
         value={s.evilInfoPolicy}
         onChange={(evilInfoPolicy) => void run({ type: 'set_settings', evilInfoPolicy })}

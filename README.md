@@ -142,9 +142,7 @@ npm run build
 docker build -t clocktower:local .
 ```
 
-`FUZZ_GAMES` sets how many random games each of the fuzz tests plays: 100 by default, and 2,000 in the nightly CI run.
-`FUZZ_SEED` sets the first game's seed: 1 by default, and new every night. A failure names its seed, so
-`FUZZ_SEED=<seed> FUZZ_GAMES=1 npm test` plays that game alone.
+How the tests are written, and the standard a change must meet, is in [docs/testing.md](docs/testing.md).
 
 | Path                | What                                                                  |
 | ------------------- | --------------------------------------------------------------------- |

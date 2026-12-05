@@ -62,4 +62,5 @@ Web:
 - Player phones follow the phone's setting. The Storyteller console is always dark, as it was before 0.5.0.
 - Game-end suggestions are computed by the rules but hidden in the console (`SHOW_GAME_END_CARDS`) until a later release.
 - The idle games keep one plain stylesheet, `games/games.css`, which loads only with their chunk.
+- Every role runs on the generic day actions, decisions, questions, setup fields and day notices: no role has a screen of its own. One that ever needs one gets it here with why the generic specs could not carry it.
 - The Log tab and its Report a problem button read the export endpoint, because the view does not carry the command log. Everything else in the console reads the view.

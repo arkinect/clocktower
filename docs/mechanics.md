@@ -55,18 +55,12 @@ Each has a test in `packages/rules/test/framework/wiki-pass.test.ts`, written ag
 | A player not told their character             | `hidesCharacter`                                   | none          | Tor, Amnesiac                                         |
 | Alive, but dead to the table                  | `appearsDead`                                      | none          | Zombuul                                               |
 
-## Design pass
+## What each character needs
 
-Every character page on the official wiki was read on 2026-11-06: all 183 pages in its seven categories (69
-Townsfolk, 24 Outsiders, 27 Minions, 19 Demons, 18 Travellers, 14 Fabled, 12 Loric). Each page was read in full by a
-fetching agent, which reported the ability text and what running it takes, from the page's Summary, How to Run,
-Examples and Tips sections. The notes below come from those reports. They are condensed, so some jinx detail is left
-out; a character's own file must still start from its page and its jinxes.
-
-The pass found two limits of the first plan. It assumed the day is a record the Storyteller keeps, and that holds:
-the engine does not police who nominates, who votes or how many executions a day has, so most day rules need only a
-`dayNotice` and a Storyteller command. And it assumed the wake list is fixed once a night starts, which the Exorcist
-disproves.
+Drawn from every character page on the official wiki (183 pages, read on 6 November 2026) and condensed, so some jinx
+detail is left out: a character's own file must still start from its page and its jinxes. The day is a record the
+Storyteller keeps: the engine does not police who nominates, who votes or how many executions a day has, so most day
+rules need only a `dayNotice` and a Storyteller command.
 
 How to read the tables: **Built** means the role exists in `packages/rules/src/roles`. **Needs** lists the primitives
 a role file would use beyond `picker`, `resolve`, `inform` and `decide`. **Table** means the Storyteller runs it at the

@@ -225,6 +225,18 @@ good Demon"). So the Huntsman's Damsel, made evil by the Mezepheles, becomes an 
 Minion made good becomes a good Demon; a Lil' Monsta made good becomes a good Minion. Only the deal at setup gives a
 character its own alignment. (Owner, 4 Dec.)
 
+## A gained Goon is a Goon
+
+A Philosopher who gains the Goon's ability, or a Cannibal who eats the Goon, acts as the Goon: the first player to
+choose them each night is drunk until dusk, and they take that player's alignment. (Owner, 3 Dec.) Tests:
+`roles/goon.test.ts`.
+
+## Forcing a game back to setup
+
+"Force a phase" back to setup clears the old day and night records when the first night begins, and nothing else: who
+is dead, conditions, suggested game ends and an exiled Traveller stay. "Play again" is the way to reset them all.
+(Owner, 3 Dec.)
+
 ## The White Hart replaces the Damsel
 
 The White Hart is homebrew, so it is not on the default script, and it never shares a script with the Damsel: of the two,

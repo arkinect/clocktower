@@ -23,7 +23,6 @@ export function Setup({ view }: { view: StewardView }) {
   }
   return (
     <div>
-      <AutoplayToggle on />
       <div className={styles['columns']}>
         <div>
           <DealCard view={view} />
@@ -116,6 +115,7 @@ function Settings({ view }: { view: StewardView }) {
   });
   return (
     <Section title="Settings">
+      <AutoplayToggle on locked={view.phase.kind !== 'lobby' && view.phase.kind !== 'setup'} />
       <EvilInfo
         value={s.evilInfoPolicy}
         onChange={(evilInfoPolicy) => void run({ type: 'steward_settings', evilInfoPolicy })}
@@ -147,7 +147,6 @@ function Script({ view }: { view: StewardView }) {
   const inScript = catalog.filter((c) => SCRIPT_TYPES.includes(c.type));
   const set = (roleIds: RoleId[]) => void run({ type: 'steward_script', roleIds });
   const unfit = (c: RoleCard) => c.notInAutoplay;
-  const reasons = inScript.filter((c) => c.notInAutoplay);
   return (
     <Section title={`Script (${view.script.length} roles)`}>
       {view.dropped.length > 0 && (
@@ -179,18 +178,6 @@ function Script({ view }: { view: StewardView }) {
           </div>
         );
       })}
-      {reasons.length > 0 && (
-        <details>
-          <summary>Roles autoplay cannot use</summary>
-          <ul>
-            {reasons.map((c) => (
-              <li key={c.roleId}>
-                {c.name}: {c.notInAutoplay}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </Section>
   );
 }
