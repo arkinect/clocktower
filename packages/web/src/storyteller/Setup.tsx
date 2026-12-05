@@ -43,7 +43,6 @@ export function Setup({ view }: { view: StorytellerView }) {
   const live = view.phase.kind !== 'lobby' && view.phase.kind !== 'setup';
   return (
     <div>
-      {!live && <AutoplayToggle on={false} />}
       {live && <Card tone="warn">The game is running. Changes here apply at once.</Card>}
       <div className={styles['columns']}>
         <div>
@@ -503,7 +502,10 @@ export function EvilInfo({
   );
 }
 
-/** Who runs the game: its Storyteller, or with autoplay a steward who plays it too. It can change until the deal. */
+/**
+ * Who runs the game: its Storyteller, or with autoplay a steward who plays it too. It heads the settings and can change
+ * until the deal.
+ */
 export function AutoplayToggle({ on }: { on: boolean }) {
   const { run, pending } = useCommand();
   return (
@@ -514,7 +516,7 @@ export function AutoplayToggle({ on }: { on: boolean }) {
         disabled={pending}
         onChange={() => void run({ type: on ? 'leave_autoplay' : 'choose_autoplay' })}
       />
-      Autoplay
+      Steward
     </label>
   );
 }
@@ -534,6 +536,7 @@ export function Settings({ view }: { view: StorytellerView }) {
   });
   return (
     <Section title="Settings">
+      {(view.phase.kind === 'lobby' || view.phase.kind === 'setup') && <AutoplayToggle on={false} />}
       <EvilInfo
         value={s.evilInfoPolicy}
         onChange={(evilInfoPolicy) => void run({ type: 'set_settings', evilInfoPolicy })}

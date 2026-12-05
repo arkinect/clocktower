@@ -80,13 +80,13 @@ describe('the checklist', () => {
     expect(screen.queryByRole('button', { name: 'Begin Night 0' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Continue to setup' }));
     expect(run).toHaveBeenLastCalledWith({ type: 'open_setup' });
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Autoplay' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Steward' }));
     expect(run).toHaveBeenLastCalledWith({ type: 'choose_autoplay' });
     expect(screen.queryByText('The game is running. Changes here apply at once.')).toBeNull();
     cleanup();
     render(<Setup view={grimoire({ phase: { kind: 'day', n: 1 } })} />);
     expect(screen.getByText('The game is running. Changes here apply at once.')).toBeTruthy();
-    expect(screen.queryByRole('checkbox', { name: 'Autoplay' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Steward' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Continue to setup' })).toBeNull();
   });
 });

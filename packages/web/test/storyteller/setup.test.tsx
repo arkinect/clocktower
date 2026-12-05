@@ -157,6 +157,7 @@ describe('setup: character type counts', () => {
 
 describe('setup: countdown settings', () => {
   const settingsView = {
+    phase: { kind: 'day', n: 1 },
     settings: {
       evilInfoPolicy: 'house',
       countdownSeconds: 120,

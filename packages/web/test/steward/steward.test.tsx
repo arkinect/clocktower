@@ -175,8 +175,11 @@ describe('setup', () => {
 
   it('greys out a role autoplay cannot use, with the reason, and leaves it out of All roles', async () => {
     show(view('setup'), 'setup');
-    expect((screen.getByRole('checkbox', { name: 'Artist' }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText('Artist: Needs a judge.')).toBeTruthy();
+    const artist = screen.getByRole('checkbox', { name: 'Artist' }) as HTMLInputElement;
+    expect(artist.disabled).toBe(true);
+    await userEvent.hover(artist);
+    expect(screen.getByRole('tooltip').textContent).toBe('Needs a judge.');
+    await userEvent.unhover(artist);
     await userEvent.click(button('All roles'));
     expect(sent()).toEqual([{ type: 'steward_script', roleIds: ['empath', 'imp'] }]);
   });
@@ -425,18 +428,24 @@ describe('the steward’s seat', () => {
 describe('the autoplay toggle', () => {
   it('is on for the steward until the deal, and switches back', async () => {
     const { unmount } = show(view('setup'), 'setup');
-    const box = screen.getByRole('checkbox', { name: 'Autoplay' }) as HTMLInputElement;
+    const box = screen.getByRole('checkbox', { name: 'Steward' }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     await userEvent.click(box);
     expect(sent()).toEqual([{ type: 'leave_autoplay' }]);
     unmount();
     show(view('day'), 'setup');
-    expect(screen.queryByRole('checkbox', { name: 'Autoplay' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Steward' })).toBeNull();
+  });
+
+  it('heads the settings', () => {
+    show(view('setup'), 'setup');
+    const settings = screen.getByRole('heading', { name: 'Settings' }).parentElement!;
+    expect(settings.querySelector('input')).toBe(screen.getByRole('checkbox', { name: 'Steward' }));
   });
 
   it('is off for the Storyteller until the game starts', async () => {
     render(<AutoplayToggle on={false} />);
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Autoplay' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Steward' }));
     expect(sent()).toEqual([{ type: 'choose_autoplay' }]);
   });
 });
