@@ -1,7 +1,7 @@
 // A seeded generator of legal-looking commands, used by the tests that play random games.
 import { expect } from 'vitest';
 import type { Command, PlayerId, RoleId } from '@ct/protocol';
-import { actionSpecs, resolveNight, type GameStateT } from '../../src';
+import { actionSpecs, findRole, resolveNight, type GameStateT } from '../../src';
 import { makeRng, type Rng } from '../../src/util/rng';
 import { TestGame, pid, ST } from './game';
 import { TRAVELLER } from './plain';
@@ -116,7 +116,9 @@ function byHand(g: TestGame, script: readonly RoleId[], rng: Rng): Sent[] {
   const p = () => rng.pick(ids);
   const role = () => rng.pick(script);
   const out: Sent[] = [];
-  const st = (c: Command | (() => Command)) => out.push([ST, c]);
+  const st = (c: Command | (() => Command), times = 1) => {
+    for (let i = 0; i < times; i++) out.push([ST, c]);
+  };
   const kind = s.phase.kind;
   if (rng.int(60) === 0) {
     st({ type: 'end_game', winner: rng.pick(['good', 'evil', null] as const) });
@@ -135,6 +137,10 @@ function byHand(g: TestGame, script: readonly RoleId[], rng: Rng): Sent[] {
   if (kind === 'setup' || kind === 'night' || kind === 'day') {
     st({ type: 'assign_character', playerId: p(), roleId: rng.int(8) ? role() : null });
     st({ type: 'set_alignment', playerId: p(), alignment: rng.coin() ? 'good' : 'evil' });
+    // A command that needs a rare target (a Drunk, a Traveller by day, a mad player by day) is offered several times
+    // over while there is one, so a new role shifting the draws doesn't leave it unplayed.
+    const believer = ids.find((id) => !!findRole(s.players.get(id)?.character ?? '')?.believes);
+    if (believer) st({ type: 'set_believed', playerId: believer, roleId: rng.int(4) ? role() : null }, 4);
     st({ type: 'set_believed', playerId: p(), roleId: rng.int(4) ? role() : null });
     st({ type: 'set_bluffs', roleIds: rng.shuffle(script).slice(0, 3) });
     // The app has no Fabled or Loric yet, so only an empty list is taken.
@@ -143,7 +149,7 @@ function byHand(g: TestGame, script: readonly RoleId[], rng: Rng): Sent[] {
     const traveller = ids.find((id) => s.players.get(id)?.character === TRAVELLER[0]);
     const unseated = [...s.players.keys()].filter((id) => id !== ST && !ids.includes(id));
     if (traveller) {
-      st({ type: 'exile_traveller', playerId: traveller });
+      st({ type: 'exile_traveller', playerId: traveller }, kind === 'day' ? 4 : 1);
       st({ type: 'remove_traveller', playerId: traveller });
     } else if (unseated.length) {
       const alignment = rng.coin() ? 'good' : 'evil';
@@ -166,7 +172,11 @@ function byHand(g: TestGame, script: readonly RoleId[], rng: Rng): Sent[] {
     st({ type: 'reopen_collecting' });
     st({ type: 'extend_countdown', seconds: 10 });
   }
-  if (kind === 'day') st({ type: 'record_broke_madness', playerId: p(), ruling: 'They did.' });
+  if (kind === 'day') {
+    const mad = s.conditions.find((c) => c.type === 'mad' && ids.includes(c.target));
+    if (mad) st({ type: 'record_broke_madness', playerId: mad.target, ruling: 'They did.' }, 4);
+    st({ type: 'record_broke_madness', playerId: p(), ruling: 'They did.' });
+  }
   return out;
 }
 

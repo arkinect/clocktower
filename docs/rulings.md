@@ -236,3 +236,16 @@ choose them each night is drunk until dusk, and they take that player's alignmen
 "Force a phase" back to setup clears the old day and night records when the first night begins, and nothing else: who
 is dead, conditions, suggested game ends and an exiled Traveller stay. "Play again" is the way to reset them all.
 (Owner, 3 Dec.)
+
+## The White Hart replaces the Damsel
+
+The White Hart is homebrew, so it is not on the default script, and it never shares a script with the Damsel: of the two,
+the one listed last stays, so checking one unchecks the other, and "All roles" keeps the Damsel. On a script with the
+White Hart, the Huntsman needs the White Hart in play (a suggested setup adds it in an Outsider's seat), may choose a
+dead player, and changes the White Hart. Everywhere else the Damsel works as it officially does.
+
+A real White Hart needs a real Huntsman, so the good team always has a way to make it safe (a Damsel can die to be
+safe; a White Hart can't). A Drunk or a Marionette who thinks they are the Huntsman brings no White Hart; on a script
+with the Damsel, the official jinx still has the Marionette bring her. A Marionette who thinks they are the White Hart
+needs no Huntsman. Guesses are recorded as the Damsel's are: only a right one, which wins whether the White Hart is
+alive or dead, unless it is drunk or poisoned. Tests: `roles/white-hart.test.ts`.

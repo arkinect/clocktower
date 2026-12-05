@@ -13,7 +13,8 @@ The character icons in `packages/web/public/icons/` were taken from
 `organ_grinder.png`, which come from
 [ThePandemoniumInstitute/botc-release](https://github.com/ThePandemoniumInstitute/botc-release) and were resized.
 
-The Inquisitor and the Witch King are homebrew characters made for this project, not characters of the game. Their
-names, ability texts and icons (`inquisitor.png`, `witch_king.png`) are not The Pandemonium Institute's.
+The Inquisitor, the Witch King and the White Hart are homebrew characters made for this project, not characters of the
+game. Their names, ability texts and icons (`inquisitor.png`, `witch_king.png`, `white_hart.png`) are not The
+Pandemonium Institute's.
 
 If you are a rights holder and would like something changed or removed, please open an issue.

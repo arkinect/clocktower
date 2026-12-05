@@ -84,7 +84,7 @@ The steward enters what happens at the table. Each entry goes in the public reco
   put someone on the block; more votes than the last takes it, a tie clears it. A dead player's vote is spent, and
   given back if the count is corrected.
 - **Claims.** Something said in public that an ability acts on, listed from the script whoever is in play
-  (`claims` and `onClaim`): a Slayer's shot, a Psychopath's kill, a Damsel guess, a Juggler's guesses, a Moonchild's
+  (`claims` and `onClaim`): a Slayer's shot, a Psychopath's kill, a Damsel or White Hart guess, a Juggler's guesses, a Moonchild's
   choice. A bluff, a drunk, a spent ability and a miss all read the same.
 - **Private prompts.** A role that must tell the app something only its holder knows answers on their own phone
   (`asksHolder`): the Mezepheles, asked who first said the word.
@@ -104,7 +104,7 @@ The app decides when the game is over; the steward announces it (`announce_end`)
   Scarlet Woman taking over looks the same as a Demon left alive, and the game goes on. With nobody to take over, good
   wins at that dawn. Once the Demon is dead and nobody took over, the game is settled: only what an ability makes of
   the dead Demon (`afterDemon`) still counts.
-- **At once**, by day or at dawn: a Damsel guessed; a Mayor with 3 alive and no execution; two left, one of them the
+- **At once**, by day or at dawn: a Damsel or White Hart guessed; a Mayor with 3 alive and no execution; two left, one of them the
   Demon (from dusk on, see [rulings.md](rulings.md#two-players-left)).
 - **The Mastermind and the Al-Hadikhia's jinx** are decided at sundown ([rulings](rulings.md#the-mastermind-is-decided-at-sundown)).
 - **Two ends at once:** good wins a tie; otherwise the first.
