@@ -14,7 +14,7 @@
 5. A jinx with a role already in the app is one file under `packages/rules/src/jinxes/`, added to the list in
    `jinxes/index.ts`.
 6. Say whether autoplay can use it, with the role's `autoplay` field. Without one it cannot, and its checkbox is greyed
-   out for the steward. It can once nothing is left to a Storyteller:
+   out for the steward. See [autoplay.md](autoplay.md). It can once nothing is left to a Storyteller:
    - every decision it raises has a fair random default, and every setup field can be drawn (`setupRules.choice` for one
      the counts depend on, `drawnWhenGained` for one needed when the ability is gained during the game)
    - its false answers are all ones the ability could give

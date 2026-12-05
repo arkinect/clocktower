@@ -209,6 +209,10 @@ them. In autoplay that is 1 impaired answer in 4. So is one the Storyteller send
 poisoned Balloonist's player of another type than last night, a poisoned Grandmother's good player and their own
 character), any true one. Tests: `autoplay/odds.test.ts`, `roles/balloonist.test.ts`, `roles/grandmother.test.ts`.
 
+## Autoplay
+
+The rulings the app makes by itself, and their odds, are in [autoplay.md](autoplay.md).
+
 ## Messages
 
 A player's inbox keeps the full history of the game. It is not cleared at dusk.

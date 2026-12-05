@@ -23,7 +23,7 @@ who is drunk or poisoned and what everyone learns, and the Storyteller reviews e
   submission board, a review screen where every result can be edited before it's sent, a day panel, a grimoire,
   a circle view of the table, a per-night story of the game and an event log.
 - **Autoplay**: a second way to host, switched on in Setup. Whoever runs the game also plays it, and sees only what the
-  table knows. The app sets up, makes the rulings, runs the nights and calls the end.
+  table knows. The app sets up, makes the rulings, runs the nights and calls the end ([docs/autoplay.md](docs/autoplay.md)).
 - **Script files**: the script and settings export to a file and import again. Scripts from the official script tool
   import too; characters this app does not have are left out.
 - **Robust**: no accounts; players rejoin by tapping their name; all state is saved to SQLite on every change.
