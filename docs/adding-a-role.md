@@ -9,7 +9,8 @@
    come from a source [NOTICE.md](../NOTICE.md) already names, add the source there.
 4. Add `packages/rules/test/roles/<role>.test.ts`. Every line of the role must be run by a test: CI holds each package
    to 100% of lines (`npm run test:coverage`). A guard no game can reach is tested by calling it directly, or with a
-   character made up in the test (see `test/framework`), not left out.
+   character made up in the test (see `test/framework`), not left out. How to write
+   the tests is in [testing.md](testing.md).
 5. A jinx with a role already in the app is one file under `packages/rules/src/jinxes/`, added to the list in
    `jinxes/index.ts`.
 
