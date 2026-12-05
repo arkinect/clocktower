@@ -21,7 +21,7 @@ vi.mock('../../src/app/store', () => ({
 import { MyRole, TableNotes } from '../../src/player/autoplay';
 import Console from '../../src/steward/Console';
 import { nominationWarnings, voteWarnings } from '../../src/steward/Day';
-import { AutoplayToggle } from '../../src/storyteller/Setup';
+import { AutoplayToggle, STEWARD_LOCKED } from '../../src/storyteller/Setup';
 
 const id = (s: string) => s as PlayerId;
 const role = (s: string) => s as RoleId;
@@ -426,7 +426,7 @@ describe('the steward’s seat', () => {
 });
 
 describe('the autoplay toggle', () => {
-  it('is on for the steward until the deal, and switches back', async () => {
+  it('is on for the steward and switches back until the deal, then stays, locked', async () => {
     const { unmount } = show(view('setup'), 'setup');
     const box = screen.getByRole('checkbox', { name: 'Steward' }) as HTMLInputElement;
     expect(box.checked).toBe(true);
@@ -434,7 +434,10 @@ describe('the autoplay toggle', () => {
     expect(sent()).toEqual([{ type: 'leave_autoplay' }]);
     unmount();
     show(view('day'), 'setup');
-    expect(screen.queryByRole('checkbox', { name: 'Steward' })).toBeNull();
+    const locked = screen.getByRole('checkbox', { name: 'Steward' }) as HTMLInputElement;
+    expect([locked.checked, locked.disabled]).toEqual([true, true]);
+    await userEvent.hover(locked);
+    expect(screen.getByRole('tooltip').textContent).toBe(STEWARD_LOCKED);
   });
 
   it('heads the settings', () => {

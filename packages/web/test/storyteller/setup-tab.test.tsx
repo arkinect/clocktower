@@ -75,7 +75,7 @@ describe('the checklist', () => {
     expect(run).toHaveBeenCalledWith({ type: 'begin_first_night' });
   });
 
-  it('in the lobby, moves on to setup and offers autoplay; while the game runs, warns that changes apply at once', async () => {
+  it('in the lobby, moves on to setup and offers autoplay; while the game runs, warns that changes apply at once and locks it', async () => {
     render(<Setup view={grimoire({ phase: { kind: 'lobby' } })} />);
     expect(screen.queryByRole('button', { name: 'Begin Night 0' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Continue to setup' }));
@@ -86,7 +86,8 @@ describe('the checklist', () => {
     cleanup();
     render(<Setup view={grimoire({ phase: { kind: 'day', n: 1 } })} />);
     expect(screen.getByText('The game is running. Changes here apply at once.')).toBeTruthy();
-    expect(screen.queryByRole('checkbox', { name: 'Steward' })).toBeNull();
+    const box = screen.getByRole('checkbox', { name: 'Steward' }) as HTMLInputElement;
+    expect([box.checked, box.disabled]).toEqual([false, true]);
     expect(screen.queryByRole('button', { name: 'Continue to setup' })).toBeNull();
   });
 });

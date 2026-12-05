@@ -115,7 +115,7 @@ function Settings({ view }: { view: StewardView }) {
   });
   return (
     <Section title="Settings">
-      {(view.phase.kind === 'lobby' || view.phase.kind === 'setup') && <AutoplayToggle on />}
+      <AutoplayToggle on locked={view.phase.kind !== 'lobby' && view.phase.kind !== 'setup'} />
       <EvilInfo
         value={s.evilInfoPolicy}
         onChange={(evilInfoPolicy) => void run({ type: 'steward_settings', evilInfoPolicy })}
