@@ -13,9 +13,8 @@
    the tests is in [testing.md](testing.md).
 5. A jinx with a role already in the app is one file under `packages/rules/src/jinxes/`, added to the list in
    `jinxes/index.ts`.
-
 6. Say whether autoplay can use it, with the role's `autoplay` field. Without one it cannot, and its checkbox is greyed
-   out for the steward. See [autoplay.md](autoplay.md). It can once nothing is left to a Storyteller:
+   out for the steward. It can once nothing is left to a Storyteller:
    - every decision it raises has a fair random default, and every setup field can be drawn (`setupRules.choice` for one
      the counts depend on, `drawnWhenGained` for one needed when the ability is gained during the game)
    - its false answers are all ones the ability could give
@@ -28,12 +27,12 @@
 
 Then update the counts written down by hand:
 
-- the number of roles in `packages/rules/test/roles/jinxes.test.ts`, `README.md` and [role-panels.md](role-panels.md)
+- the number of roles in `packages/rules/test/roles/jinxes.test.ts` and `README.md`
 - the number of jinxes in `packages/rules/test/roles/jinxes.test.ts`
 - the **Built** column of the role's row in [mechanics.md](mechanics.md)
 
 `npm run check:role-ids` counts the role files itself, so it has no number to change.
 
-The core, protocol and client need no change unless the role needs a new kind of hook or a custom panel. A role that
+The core, protocol and client need no change unless the role needs a new kind of hook or a screen of its own. A role that
 changes the saved game's shape (a new event kind, a new field in the state) needs `ENGINE_VERSION` raised, which
 archives saved games at the next start.

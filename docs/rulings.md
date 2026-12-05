@@ -209,10 +209,6 @@ them. In autoplay that is 1 impaired answer in 4. So is one the Storyteller send
 poisoned Balloonist's player of another type than last night, a poisoned Grandmother's good player and their own
 character), any true one. Tests: `autoplay/odds.test.ts`, `roles/balloonist.test.ts`, `roles/grandmother.test.ts`.
 
-## Autoplay
-
-The rulings the app makes by itself, and their odds, are in [autoplay.md](autoplay.md).
-
 ## Messages
 
 A player's inbox keeps the full history of the game. It is not cleared at dusk.
@@ -224,3 +220,15 @@ character, you don't change alignment"; "If you are a good player, and are trans
 good Demon"). So the Huntsman's Damsel, made evil by the Mezepheles, becomes an evil Townsfolk; a Scarlet Woman or
 Minion made good becomes a good Demon; a Lil' Monsta made good becomes a good Minion. Only the deal at setup gives a
 character its own alignment. (Owner, 4 Dec.)
+
+## A gained Goon is a Goon
+
+A Philosopher who gains the Goon's ability, or a Cannibal who eats the Goon, acts as the Goon: the first player to
+choose them each night is drunk until dusk, and they take that player's alignment. (Owner, 3 Dec.) Tests:
+`roles/goon.test.ts`.
+
+## Forcing a game back to setup
+
+"Force a phase" back to setup clears the old day and night records when the first night begins, and nothing else: who
+is dead, conditions, suggested game ends and an exiled Traveller stay. "Play again" is the way to reset them all.
+(Owner, 3 Dec.)
