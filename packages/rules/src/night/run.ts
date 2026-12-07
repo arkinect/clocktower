@@ -671,12 +671,12 @@ export class Run {
         return false;
       }
     }
-    this.kill(target, cause, !!o.demonHandover);
+    this.kill(target, cause, !!o.demonHandover, source);
     return true;
   }
 
-  /** Unconditional death plus triggers. */
-  kill(target: PlayerId, cause: string, demonHandover = false) {
+  /** Unconditional death plus triggers. `source`: the ability that killed them, if one did. */
+  kill(target: PlayerId, cause: string, demonHandover = false, source: Instance | null = null) {
     const r = this.reader;
     const p = r.player(target);
     const aliveBefore = r.aliveResidents.length;
@@ -696,7 +696,16 @@ export class Run {
         'You are dead. Keep your eyes closed at night unless your ability says otherwise.',
       ]);
     }
-    const death = { playerId: target, cause, wasDemon, aliveBefore, demonHandover, impairedAtDeath: imp.impaired };
+    const killer = source?.holder.kind === 'player' ? source.holder.id : null;
+    const death = {
+      playerId: target,
+      cause,
+      wasDemon,
+      aliveBefore,
+      demonHandover,
+      impairedAtDeath: imp.impaired,
+      killer,
+    };
     for (const a of r.instances) roleDef(a.roleId).ability.onDeath?.(this.ctx(a), death);
   }
 
