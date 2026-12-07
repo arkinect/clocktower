@@ -108,6 +108,8 @@ export interface DeathInfo {
   demonHandover: boolean;
   /** Whether the dying player's abilities were working at that moment. */
   impairedAtDeath: boolean;
+  /** The player whose ability killed them; null for an execution, the Storyteller, or an ability no player holds. */
+  killer: PlayerId | null;
 }
 
 export type DayEventInfo =

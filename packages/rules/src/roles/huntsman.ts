@@ -5,8 +5,11 @@ import { choosePlayers, confirmChoice } from './lib';
 
 const DAMSEL = roleId('damsel');
 
-/** The Huntsman's choice tonight: `quarry`, if chosen, becomes a not-in-play Townsfolk. */
-export function hunt(ctx: AbilityCtx<unknown>, quarry: RoleId) {
+/**
+ * The Huntsman's choice tonight: `quarry`, if chosen, becomes a not-in-play Townsfolk. `gone`: a quarry whose ability
+ * is gone, which the Huntsman does not find.
+ */
+export function hunt(ctx: AbilityCtx<unknown>, quarry: RoleId, gone?: (id: PlayerId) => boolean) {
   const [t] = ctx.choice as PlayerId[];
   if (!t) return;
   const name = ctx.roleName(quarry);
@@ -18,6 +21,10 @@ export function hunt(ctx: AbilityCtx<unknown>, quarry: RoleId) {
   }
   if (ctx.character(t) !== quarry) {
     ctx.outcome(`${ctx.name(t)} is not the ${name}: nothing happens`);
+    return;
+  }
+  if (gone?.(t)) {
+    ctx.outcome(`the ${name} (${ctx.name(t)}) has lost its ability: nothing happens`);
     return;
   }
   const taken: (RoleId | undefined | null)[] = [...ctx.inPlay, ...ctx.believedInPlay];

@@ -248,4 +248,11 @@ A real White Hart needs a real Huntsman, so the good team always has a way to ma
 safe; a White Hart can't). A Drunk or a Marionette who thinks they are the Huntsman brings no White Hart; on a script
 with the Damsel, the official jinx still has the Marionette bring her. A Marionette who thinks they are the White Hart
 needs no Huntsman. Guesses are recorded as the Damsel's are: only a right one, which wins whether the White Hart is
-alive or dead, unless it is drunk or poisoned. Tests: `roles/white-hart.test.ts`.
+alive or dead, unless it is drunk or poisoned.
+
+An evil player who kills the White Hart takes its ability: a Demon's kill, the Assassin's, the Godfather's, the
+Psychopath's, a Witch's curse, or a good character's ability in an evil player's hands. A guess then does nothing, the
+Day tab stops asking for one, and a Huntsman who chooses it finds nothing, and the use is spent. Executed, or killed by
+a good player's ability, it is still guessed as before. Who killed it is who held the ability that did, by their
+alignment when it happened; a death the Storyteller marks by hand names nobody, so it keeps the ability. Alive again,
+as when the kill is taken back, it has its ability back. Tests: `roles/white-hart.test.ts`.

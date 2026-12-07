@@ -271,3 +271,102 @@ describe('White Hart: the Huntsman', () => {
     expect(hartRow(s)).toBeUndefined();
   });
 });
+
+describe('White Hart: killed by an evil player', () => {
+  const guessed = (s: ReturnType<typeof scene>) => s.act('white_hart', 'guess', ['yes']);
+  const LOST = 'An evil player killed the White Hart: its ability is gone.';
+  const ability = (s: ReturnType<typeof scene>) =>
+    s.g
+      .grimoire()
+      .players.find((p) => p.name === 'ann')
+      ?.abilities.find((a) => a.roleId === 'white_hart');
+
+  it('by the Demon at night: the guess is no longer asked, and the Grimoire says why', () => {
+    const s = scene(cast).start();
+    s.submit({ di: [] }).dawn().dusk();
+    s.submit({ cy: ['ann'], di: [] }).dawn();
+    expect(s.alive('ann')).toBe(false);
+    expect(hartRow(s)).toBeUndefined();
+    expect(ability(s)?.summary).toEqual([LOST]);
+  });
+
+  it('by the Psychopath by day: the guess is no longer asked', () => {
+    const s = scene({ ...cast, bo: 'psychopath' })
+      .start()
+      .dawn();
+    expect(s.act('psychopath', 'kill', ['ann']).effective).toBe(true);
+    expect(hartRow(s)).toBeUndefined();
+    expect(ability(s)?.summary).toEqual([LOST]);
+  });
+
+  it('autoplay: a Minion who guesses it anyway wins nothing', () => {
+    const s = auto({ ...AUTO, bo: 'psychopath' }).night();
+    s.claim('psychopath', 'kill', 'bo', 'gus');
+    expect(s.alive('gus')).toBe(false);
+    s.claim('white_hart', 'guess', 'bo', 'gus');
+    expect(s.over).toBeUndefined();
+  });
+
+  it('by the Assassin, or by an evil Townsfolk: the same', () => {
+    const assassin = scene({ ...cast, bo: 'assassin' }).start();
+    assassin.submit({ di: [] }).dawn().dusk();
+    assassin.submit({ bo: ['ann'], cy: ['ed'], di: [] }).dawn();
+    expect(assassin.alive('ann')).toBe(false);
+    expect(hartRow(assassin)).toBeUndefined();
+    // A Gossip turned evil is on the evil team: their kill takes it too.
+    const gossip = scene({ ...cast, fi: 'gossip' }).start();
+    gossip.submit({ di: [] }).dawn();
+    gossip.g.st({ type: 'set_alignment', playerId: pid('fi'), alignment: 'evil' });
+    expect(gossip.alignment('fi')).toBe('evil');
+    gossip.act('gossip', 'statement', ['true']);
+    gossip
+      .dusk()
+      .submit({ cy: ['ed'], di: [] })
+      .decide('gossip_victim', 'ann')
+      .dawn();
+    expect(gossip.alive('ann')).toBe(false);
+    expect(hartRow(gossip)).toBeUndefined();
+  });
+
+  it('executed, killed by a good player, or marked dead by the Storyteller: still guessable', () => {
+    const executed = scene(cast).start().dawn().execute('ann').dusk().dawn();
+    expect(executed.alive('ann')).toBe(false);
+    expect(guessed(executed).effective).toBe(true);
+    const gossip = scene({ ...cast, fi: 'gossip' }).start();
+    gossip.submit({ di: [] }).dawn();
+    gossip.act('gossip', 'statement', ['true']);
+    gossip
+      .dusk()
+      .submit({ cy: ['ed'], di: [] })
+      .decide('gossip_victim', 'ann')
+      .dawn();
+    expect(gossip.alive('ann')).toBe(false);
+    expect(guessed(gossip).effective).toBe(true);
+    const marked = scene(cast).start().dawn().kill('ann');
+    expect(guessed(marked).effective).toBe(true);
+  });
+
+  it('the Psychopath’s kill taken back: the ability is back', () => {
+    const s = scene({ ...cast, bo: 'psychopath' })
+      .start()
+      .dawn();
+    s.act('psychopath', 'kill', ['ann']);
+    s.act('psychopath', 'kill', []);
+    expect(s.alive('ann')).toBe(true);
+    expect(ability(s)?.summary).toEqual([]);
+    expect(guessed(s).effective).toBe(true);
+  });
+
+  it('the Huntsman finds nothing in it: no change, and the use is spent', () => {
+    const s = scene({ ...cast, bo: 'psychopath' }).start();
+    s.submit({ di: [] }).dawn();
+    s.act('psychopath', 'kill', ['ann']);
+    s.dusk()
+      .submit({ cy: ['ed'], di: ['ann'] })
+      .review();
+    expect(s.hasDecision('huntsman_new_role')).toBe(false);
+    s.nextNight();
+    expect(s.character('ann')).toBe('white_hart');
+    expect(s.specs('di')).toEqual([]);
+  });
+});

@@ -1,6 +1,7 @@
 // Homebrew: the White Hart's own jinx, which is how the Huntsman hunts it.
 import { roleId } from '@ct/protocol';
 import { hunt } from '../roles/huntsman';
+import { hartLost } from '../roles/white-hart';
 import { choosePlayers } from '../roles/lib';
 import { defineJinx } from './define';
 import { HOMEBREW } from './lib';
@@ -12,7 +13,7 @@ const LABEL = 'Jinx (Huntsman & White Hart)';
 export const huntsmanWhiteHart = defineJinx({
   a: HUNTSMAN,
   b: WHITE_HART,
-  text: "The Huntsman's ability treats the White Hart as if it were the Damsel and may choose a dead player. If the Huntsman is in play, the White Hart is in play, and vice versa.",
+  text: "The Huntsman's ability treats the White Hart as if it were the Damsel and may choose a dead player, but finds nothing in a White Hart an evil player killed. If the Huntsman is in play, the White Hart is in play, and vice versa.",
   handling: 'engine',
   source: HOMEBREW,
   hooks: {
@@ -29,7 +30,7 @@ export const huntsmanWhiteHart = defineJinx({
         : null,
     replaceResolve(ctx) {
       if (ctx.ability.roleId !== HUNTSMAN || !ctx.onScript(WHITE_HART)) return false;
-      hunt(ctx, WHITE_HART);
+      hunt(ctx, WHITE_HART, (id) => hartLost(ctx, id));
       return true;
     },
   },

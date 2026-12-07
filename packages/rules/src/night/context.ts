@@ -306,7 +306,7 @@ export class AbilityCtx<S> extends HookCtx<S> {
 
   /** A death nothing can stop: the Storyteller overrode the outcome. */
   forceKill(target: PlayerId, cause: string) {
-    if (this.isAlive(target)) this.run.kill(target, cause);
+    if (this.isAlive(target)) this.run.kill(target, cause, false, this.ability);
   }
 
   /** Today's chosen execution, which happens at dusk: the player, if they are to die. Null with none. Day only. */
