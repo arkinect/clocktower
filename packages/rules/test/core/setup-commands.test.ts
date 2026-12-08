@@ -131,6 +131,8 @@ describe('bluffs and setup choices', () => {
     expect(s.g.rejected(ST, { type: 'assign_character', playerId: pid('vi'), roleId: 'empath' as never })).toBe(
       'Seat the player first.',
     );
+    // Nor does the game start without them, even forced.
+    expect(s.g.rejected(ST, { type: 'begin_first_night', force: true })).toBe('Seat everyone first.');
     expect(s.g.rejected(ST, { type: 'set_believed', playerId: pid('cy'), roleId: null })).toBe(
       'That character has no believed character.',
     );

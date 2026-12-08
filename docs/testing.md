@@ -18,6 +18,9 @@ It is what the test audit of November and December 2026 settled, and holds every
   when it fails: give `expect` a label.
 - **Don't chase one mutant with one test.** A group of misses in one function usually shows one missing rule. Write the
   rule.
+- **When a feature goes, its tests go** (owner, 8 Dec). A test checks what it names, and nothing else stands in for it.
+  If what it checks is taken out of the app, delete the test, or the part of a larger test that checks it. Don't point
+  it at something else that happens to show the same thing, and don't add a test that the removed thing is gone.
 
 ## The standard every change meets
 
@@ -291,6 +294,7 @@ At the end of the test audit (4 December 2026), as a baseline to compare against
 - [ ] Every new or changed line is run by a test, and `npm run test:coverage` passes.
 - [ ] Every new test was seen to fail.
 - [ ] Each test reads as a rule, and checks the case where the rule does not apply too.
+- [ ] Tests of anything this change removed are deleted, not pointed elsewhere.
 - [ ] No ignore comments, no exports for tests, no expected values copied from the code.
 - [ ] `npm run typecheck`, `npm run lint` and `npm run format:check` pass.
 

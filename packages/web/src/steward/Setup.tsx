@@ -83,11 +83,11 @@ function Seating({ view }: { view: StewardView }) {
     <Section title="Seating">
       <SeatOrder
         seated={seatedPlayers(view)}
+        unseated={unseated}
         meId={view.meId}
         pending={pending}
         onOrder={(order) => void run({ type: 'steward_seating', order })}
       />
-      {unseated.length > 0 && <p className="muted small">Not seated: {unseated.map((p) => p.name).join(', ')}</p>}
       <div className="row">
         <Button disabled={pending} onClick={() => void run({ type: 'steward_shuffle' })}>
           Randomise

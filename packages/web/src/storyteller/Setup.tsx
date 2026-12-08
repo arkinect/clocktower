@@ -1,4 +1,15 @@
 import { useEffect, useState } from 'react';
+import {
+  closestCenter,
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import type {
   Alignment,
   GrimoirePlayer,
@@ -103,58 +114,103 @@ function Checklist({ view }: { view: StorytellerView }) {
   );
 }
 
-/** The seats in order, to be moved by dragging or by the arrows. */
+type SeatRowPlayer = { id: PlayerId; name: string };
+
+/**
+ * The seats in order, dragged into place with a mouse or a finger, and below them whoever has no seat, to be given the
+ * last seat with +.
+ */
 export function SeatOrder({
   seated,
+  unseated,
   meId,
   pending,
   onOrder,
 }: {
-  seated: readonly { id: PlayerId; name: string }[];
+  seated: readonly SeatRowPlayer[];
+  unseated: readonly SeatRowPlayer[];
   /** The one looking, when they have a seat. */
   meId?: PlayerId;
   pending: boolean;
   onOrder: (order: PlayerId[]) => void;
 }) {
-  const [dragging, setDragging] = useState<number | null>(null);
-  const move = (from: number, to: number) => {
-    if (to < 0 || to >= seated.length || from === to) return;
-    const order = seated.map((p) => p.id);
-    const [row] = order.splice(from, 1);
-    if (row) order.splice(to, 0, row);
-    onOrder(order);
+  const ids = seated.map((p) => p.id);
+  // The order just dropped, shown until the command settles, so a dropped row does not jump back before the table's
+  // own order arrives.
+  const [held, setHeld] = useState<PlayerId[] | null>(null);
+  const key = ids.join();
+  useEffect(() => {
+    if (!pending) setHeld(null);
+  }, [pending, key]);
+  const byId = new Map(seated.map((p) => [p.id, p]));
+  const rows = (held ?? ids).flatMap((id) => byId.get(id) ?? []);
+  const order = rows.map((p) => p.id);
+  const send = (next: PlayerId[]) => {
+    setHeld(next);
+    onOrder(next);
+  };
+  // A press has to move a little (mouse) or be held (finger) to start a drag, so the page still scrolls under a swipe.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+  );
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const from = order.indexOf(active.id as PlayerId);
+    const to = over ? order.indexOf(over.id as PlayerId) : -1;
+    if (from < 0 || to < 0 || from === to) return;
+    send(arrayMove(order, from, to));
   };
   return (
-    <ol className={styles['rows']}>
-      {seated.map((p, i) => (
-        <li
-          key={p.id}
-          draggable
-          onDragStart={() => setDragging(i)}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={() => {
-            if (dragging !== null) move(dragging, i);
-            setDragging(null);
-          }}
-        >
-          <span className={styles['grow']}>
-            {i + 1}. {p.name}
-            {p.id === meId ? ' (you)' : ''}
-          </span>
-          <Button tiny aria-label={`Move ${p.name} up`} disabled={i === 0 || pending} onClick={() => move(i, i - 1)}>
-            ↑
-          </Button>
-          <Button
-            tiny
-            aria-label={`Move ${p.name} down`}
-            disabled={i === seated.length - 1 || pending}
-            onClick={() => move(i, i + 1)}
-          >
-            ↓
-          </Button>
-        </li>
-      ))}
-    </ol>
+    <>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={order} strategy={verticalListSortingStrategy}>
+          <ol className={styles['rows']}>
+            {rows.map((p) => (
+              <SeatRow key={p.id} player={p} you={p.id === meId} pending={pending} />
+            ))}
+          </ol>
+        </SortableContext>
+      </DndContext>
+      {unseated.length > 0 && (
+        <ul className={styles['rows']} aria-label="Not seated">
+          {unseated.map((p) => (
+            <li key={p.id} className={`${styles['seatRow']} ${styles['unseated']}`}>
+              <span className={styles['grow']}>{p.name}</span>
+              <Button
+                tiny
+                className={styles['seatButton']}
+                aria-label={`Seat ${p.name}`}
+                disabled={pending}
+                onClick={() => send([...order, p.id])}
+              >
+                +
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function SeatRow({ player, you, pending }: { player: SeatRowPlayer; you: boolean; pending: boolean }) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: player.id,
+    disabled: pending,
+  });
+  return (
+    <li
+      ref={setNodeRef}
+      className={[styles['seatRow'], styles['seated'], isDragging && styles['dragging']].filter(Boolean).join(' ')}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...listeners}
+    >
+      <span className={styles['grow']}>
+        {player.name}
+        {you ? ' (you)' : ''}
+      </span>
+      <span className={`${styles['seatButton']} ${styles['grip']}`} aria-hidden />
+    </li>
   );
 }
 
@@ -164,8 +220,12 @@ function Seating({ view }: { view: StorytellerView }) {
   const unseated = view.players.filter((p) => p.seat === null);
   return (
     <Section title="Seating">
-      <SeatOrder seated={seated} pending={pending} onOrder={(order) => void run({ type: 'set_seating', order })} />
-      {unseated.length > 0 && <p className="muted small">Not seated: {unseated.map((p) => p.name).join(', ')}</p>}
+      <SeatOrder
+        seated={seated}
+        unseated={unseated}
+        pending={pending}
+        onOrder={(order) => void run({ type: 'set_seating', order })}
+      />
       <div className="row">
         <Button disabled={pending} onClick={() => void run({ type: 'randomise_seating' })}>
           Randomise
