@@ -25,6 +25,7 @@ against throwaway characters. A future official character should mean writing it
 | Death and execution triggers        | `onDeath`, `onDayEvent`                                                      | Scarlet Woman, Ravenkeeper, Farmer, Grandmother | many                                           |
 | Derived conditions                  | `deriveConditions`, three impairment stages                                  | No Dashii                                       | none named                                     |
 | Questions to other players          | `ctx.ask`; blocks publish unless forced                                      | Ravenkeeper, Al-Hadikhia                        | many                                           |
+| Called out at night                 | `ctx.callOut`; later questions show it, and later pickers are asked again    | Al-Hadikhia                                     | none named                                     |
 | Malfunction log                     | `ctx.malfunction`, `adjust_malfunctions`                                     | Mathematician, Recluse                          | none named                                     |
 | Night order                         | numeric positions with gaps                                                  | all                                             | all                                            |
 | Being chosen by an ability          | `onChosen`                                                                   | Goon                                            | none named                                     |
@@ -217,7 +218,7 @@ Known limits:
 
 | Character      | Built | Acts                  | Needs                                                              |
 | -------------- | ----- | --------------------- | ------------------------------------------------------------------ |
-| Al-Hadikhia    | yes   | Night*                | `ask`, `notify` to all, `revive`                                   |
+| Al-Hadikhia    | yes   | Night*                | `ask`, `callOut`, `notify` to all, `revive`                        |
 | Fang Gu        |       | Night*                | `setupRules.counts`, `changeCharacter` with `alignment: 'natural'` |
 | Imp            | yes   | Night*                | `attemptKill`, Demon hand-over                                     |
 | Kazali         |       | First night, night*   | `setupRules.counts`, `changeCharacter` on chosen players           |

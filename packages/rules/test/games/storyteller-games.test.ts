@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerId } from '@ct/protocol';
 import { defaultScript } from '../../src';
+import { answerAtRandom } from '../../src/night/wake';
 import { makeRng, type Rng } from '../../src/util/rng';
 import { eachSeed, randomActions, seatedIds } from '../helpers/fuzz';
 import { pid, ST, TestGame } from '../helpers/game';
@@ -44,14 +45,12 @@ function setUp(rng: Rng, count: number) {
 function playNight(g: TestGame, ids: PlayerId[], rng: Rng) {
   for (const id of ids) g.as(id, { type: 'submit_night', actions: randomActions(g.state, id, rng) });
   g.st({ type: 'close_collecting', force: true });
-  // An answer can raise another question, so until none are left.
+  // An answer can raise another question or take one away (a chosen player who dies wakes for nothing later), so one
+  // at a time, until none are left.
   for (;;) {
-    const open = g.grimoire().review?.questions.filter((q) => !q.answered) ?? [];
-    if (!open.length) break;
-    for (const q of open) {
-      const values = q.spec.fields.map((f) => rng.pick(f.options));
-      g.as(q.playerId, { type: 'answer_question', key: q.key, choice: { values } });
-    }
+    const q = g.grimoire().review?.questions.find((x) => !x.answered);
+    if (!q) break;
+    g.as(q.playerId, { type: 'answer_question', key: q.key, choice: answerAtRandom(q.spec, rng) });
   }
   g.st({ type: 'accept_all_defaults' });
   // Facts the day didn't record (the Flowergirl's answer, the Moonchild's choice) have no default to accept.

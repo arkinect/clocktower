@@ -287,6 +287,14 @@ export class AbilityCtx<S> extends HookCtx<S> {
     this.run.announced.push(line);
   }
 
+  /**
+   * Said aloud at night for every player to hear, as the Storyteller calls out who the Al-Hadikhia chose. Each question
+   * asked later tonight shows it, and anyone who wakes later may change their choice for it.
+   */
+  callOut(line: string) {
+    this.run.callOut(line);
+  }
+
   /** A result in words only, with no value to give: a confirmation, or why there is nothing to tell. */
   tell(lines: string[]) {
     this.inform({ truth: note(lines) });

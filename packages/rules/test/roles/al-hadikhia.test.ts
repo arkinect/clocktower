@@ -2,9 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { as, expected, open, row, titles } from '../helpers/scene';
 import { scene, type Scene } from '../scenario';
-import { pid } from '../helpers/game';
+import { pid, ST } from '../helpers/game';
 import { roleId } from '@ct/protocol';
 import { roleDef } from '../../src/abilities/registry';
+import { answerAtRandom } from '../../src/night/wake';
+import { makeRng } from '../../src/util/rng';
 
 const cast = {
   ann: 'al_hadikhia',
@@ -24,6 +26,16 @@ const night = (over: Record<string, string> = {}, before?: (s: Scene) => void) =
 };
 const pick = (s: Scene, ts = THREE, who = 'ann') => s.submit({ [who]: ts }).review();
 const ah = (s: Scene, id = 'ann') => row(s, id, 'al_hadikhia');
+/** The Live or Die questions, without the questions to whoever wakes later. */
+const lod = (s: Scene) => s.res.questions.filter((q) => q.roleId === roleId('al_hadikhia'));
+const called = (...ids: string[]) => ids.map((id) => `The Al-Hadikhia has chosen ${id}.`);
+/** Everyone asked again after the names keeps their choice, or makes one. */
+const keepAll = (s: Scene) => {
+  for (const q of open(s)) {
+    const choice = q.spec.initial ?? answerAtRandom(q.spec, makeRng(1));
+    s.g.as(q.playerId, { type: 'answer_question', key: q.key, choice });
+  }
+};
 
 describe('the Al-Hadikhia at night', () => {
   it('nothing on night 0, then three distinct fields of any seated player, dead and self included, or "No one"', () => {
@@ -51,7 +63,7 @@ describe('the Al-Hadikhia at night', () => {
 
   it('asks each chosen player in order, Live or Die, and the row keeps the three names', () => {
     const s = pick(night());
-    expect(s.res.questions.map((q) => q.playerId)).toEqual(THREE.map(as));
+    expect(lod(s).map((q) => q.playerId)).toEqual(THREE.map(as));
     expect(s.res.questions[0]?.spec.fields).toEqual([
       { kind: 'option', label: 'Your choice', options: ['live', 'die'], labels: { live: 'Live', die: 'Die' } },
     ]);
@@ -92,7 +104,7 @@ describe('the Al-Hadikhia at night', () => {
     const s = pick(night({ cy: 'ravenkeeper' }, (x) => x.execute('cy')));
     for (const id of THREE) s.answer(id, ['live']);
     expect(s.res.deaths).toContain(pid('cy'));
-    expect(s.res.questions.map((q) => q.playerId)).toEqual(THREE.map(as));
+    expect(s.res.questions.filter((q) => q.playerId === pid('cy')).map((q) => q.roleId)).toEqual(['al_hadikhia']);
   });
 
   it('all three alive: all three die, a revived player too, who is not told they are alive', () => {
@@ -119,7 +131,7 @@ describe('the Al-Hadikhia at night', () => {
     const s = night({ bo: 'poisoner' }, (x) => x.execute('gus'));
     s.submit({ bo: ['ann'] });
     pick(s, ['cy', 'di', 'gus']);
-    expect(open(s)).toHaveLength(3);
+    expect(lod(s).filter((q) => !q.answered)).toHaveLength(3);
     s.answer('cy', ['die']).answer('di', ['live']).answer('gus', ['live']);
     expect(s.res.deaths).toEqual([]);
     expect(s.res.revived).toEqual([]);
@@ -149,20 +161,83 @@ describe('the Al-Hadikhia at night', () => {
     s.answer('cy', ['die']);
     const q = s.res.questions.find((x) => x.playerId === pid('di'));
     s.g.st({ type: 'answer_question_for', key: q?.key as string, choice: { values: ['live'] } });
-    expect(open(s).map((x) => x.playerId)).toEqual([pid('ed')]);
+    expect(
+      open(s)
+        .filter((x) => x.roleId === roleId('al_hadikhia'))
+        .map((x) => x.playerId),
+    ).toEqual([pid('ed')]);
   });
 
   it('Live/Die reaches only the asked player, and nobody else can answer or see an answer', () => {
     const s = pick(night());
     const view = (id: string) => s.g.view(as(id));
+    const asked = (id: string) => view(id).me.questions.filter((q) => q.roleId === roleId('al_hadikhia'));
     const key = s.res.questions[0]?.key as string;
-    expect(view('cy').me.questions.map((q) => q.key)).toEqual([key]);
-    expect(view('fi').me.questions).toEqual([]);
-    expect(view('ann').me.questions).toEqual([]);
+    expect(asked('cy').map((q) => q.key)).toEqual([key]);
+    expect(asked('fi')).toEqual([]);
+    expect(asked('ann')).toEqual([]);
     expect(s.g.tryAs(as('di'), { type: 'answer_question', key, choice: { values: ['die'] } }).ok).toBe(false);
     s.answer('cy', ['die']);
     for (const id of ['ann', 'fi']) expect(JSON.stringify(view(id))).not.toMatch(/"die"/);
     expect(s.g.tryAs(as('cy'), { type: 'answer_question', key, choice: { values: ['live'] } }).ok).toBe(false);
+  });
+});
+
+describe('what the table hears: each name called out as it is asked', () => {
+  const later = (s: Scene, id: string) =>
+    s.res.questions.find((q) => q.playerId === pid(id) && q.key.endsWith(':heard'));
+
+  it("each chosen player has heard the names up to theirs, on their phone too, and isn't told the answers", () => {
+    const s = pick(night());
+    expect(lod(s).map((q) => q.spec.heard)).toEqual([called('cy'), called('cy', 'di'), called('cy', 'di', 'ed')]);
+    s.answer('cy', ['die']);
+    const [phone] = s.g.view(as('di')).me.questions;
+    expect(phone).toMatchObject({ prompt: 'Do you choose to live or die?', heard: called('cy', 'di') });
+    expect(phone?.heard?.join(' ')).not.toMatch(/live|die/);
+  });
+
+  it('whoever wakes later has heard all three, and may change their choice: it is filled in, and stands until then', () => {
+    const s = night();
+    s.submit({ ann: ['cy', 'di', 'gus'], ed: ['fi'] }).review();
+    const q = later(s, 'ed');
+    expect(q?.roleId).toBe('butler');
+    expect(q?.spec.heard).toEqual(called('cy', 'di', 'gus'));
+    expect(q?.spec.initial).toEqual({ values: [pid('fi')] });
+    expect(q?.spec.prompt).toMatch(/^Knowing this, you may change your choice\. /);
+    expect(s.g.view(as('ed')).me.questions.map((x) => x.key)).toEqual([q?.key]);
+    expect(row(s, 'ed', 'butler')?.input).toBe('fi');
+    expect(row(s, 'ed', 'butler')?.outcome).toContain('ed may change their choice now they have heard');
+    s.answer('ed', ['cy']);
+    expect(row(s, 'ed', 'butler')?.input).toBe('cy');
+    expect(later(s, 'ed')?.answered).toBe(true);
+  });
+
+  it('unanswered at a forced dawn: their choice stands', () => {
+    const s = night();
+    s.submit({ ann: ['cy', 'di', 'gus'], ed: ['fi'] }).review();
+    for (const id of ['cy', 'di', 'gus']) s.answer(id, ['live']);
+    expect(new Set(open(s).map((q) => q.playerId))).toEqual(new Set([pid('ed'), pid('fi')]));
+    expect(row(s, 'ed', 'butler')?.input).toBe('fi');
+    expect(s.g.tryAs(ST, { type: 'publish_dawn', force: false }).ok).toBe(false);
+    s.dawn();
+    expect(s.state.phase.kind).toBe('day');
+  });
+
+  it('who woke before the Al-Hadikhia is not asked again, nor anyone when no one is chosen', () => {
+    const s = night({ bo: 'poisoner' });
+    s.submit({ bo: ['gus'] });
+    pick(s, ['cy', 'di', 'gus']);
+    expect(later(s, 'bo')).toBeUndefined();
+    const none = night();
+    none.submit({ ann: [], ed: ['fi'] }).review();
+    expect(none.res.questions).toEqual([]);
+  });
+
+  it('a chosen player who dies first does not wake later to be asked', () => {
+    const s = pick(night());
+    expect(later(s, 'ed')).toBeDefined();
+    s.answer('cy', ['live']).answer('di', ['live']).answer('ed', ['die']);
+    expect(later(s, 'ed')).toBeUndefined();
   });
 });
 
@@ -241,13 +316,10 @@ describe('Jinx (Al-Hadikhia & Mastermind)', () => {
     expect(s.g.tryAs(as('ann'), { type: 'submit_night', actions }).ok).toBe(false);
   });
 
-  it('each chosen player sees only the picks up to and including them', () => {
+  it('each chosen player has heard only the names called out up to and including theirs', () => {
     const s = pick(executed(), GOOD);
-    expect(s.res.questions.map((q) => q.spec.prompt)).toEqual([
-      'The Al-Hadikhia chose you. Do you choose to live or die?',
-      'The Al-Hadikhia chose di, then you. Do you choose to live or die?',
-      'The Al-Hadikhia chose di, ed, then you. Do you choose to live or die?',
-    ]);
+    expect(lod(s).map((q) => q.spec.heard)).toEqual([called('di'), called('di', 'ed'), called('di', 'ed', 'fi')]);
+    expect(lod(s).map((q) => q.spec.prompt)).toEqual(GOOD.map(() => 'Do you choose to live or die?'));
   });
 
   it('all three live: "evil wins", nothing dies, the game goes on', () => {
@@ -257,6 +329,7 @@ describe('Jinx (Al-Hadikhia & Mastermind)', () => {
     expect(ah(s)?.outcome).toContain('Jinx (Al-Hadikhia & Mastermind): evil wins');
     expect(s.res.gameEnd.find((g) => g.key === 'al_hadikhia_mastermind')?.winner).toBe('evil');
     expect(s.res.deaths).toEqual([]);
+    keepAll(s);
     s.g.st({ type: 'publish_dawn', force: false });
     expect(s.state.phase.kind).toBe('day');
   });

@@ -3,17 +3,19 @@ import { defineRole } from '../abilities/define';
 import type { AbilityCtx } from '../night/context';
 import { choosePlayers } from './lib';
 
-/** The question to one chosen player, who sees only the picks up to them. Returns their answer once given. */
-export function liveOrDie(ctx: AbilityCtx<unknown>, t: PlayerId, ts: PlayerId[]): string | null {
-  const before = ts.slice(0, ts.indexOf(t)).map(ctx.name);
-  const chosen = before.length ? `${before.join(', ')}, then you` : 'you';
+/**
+ * The Storyteller calls out the next player chosen, for all to hear, and asks them. They have heard only the picks up to
+ * them. Returns their answer once given.
+ */
+export function liveOrDie(ctx: AbilityCtx<unknown>, t: PlayerId): string | null {
+  ctx.callOut(`The Al-Hadikhia has chosen ${ctx.name(t)}.`);
   const answer = ctx.ask({
     key: t,
     to: t,
     asksOther: true,
     spec: {
       title: 'Al-Hadikhia',
-      prompt: `The Al-Hadikhia chose ${chosen}. Do you choose to live or die?`,
+      prompt: 'Do you choose to live or die?',
       fields: [
         { kind: 'option', label: 'Your choice', options: ['live', 'die'], labels: { live: 'Live', die: 'Die' } },
       ],
@@ -22,7 +24,7 @@ export function liveOrDie(ctx: AbilityCtx<unknown>, t: PlayerId, ts: PlayerId[])
   return answer?.[0] ?? null;
 }
 
-/** All players learn who was chosen. */
+/** All players learn who was chosen: the dawn notice. */
 export function announce(ctx: AbilityCtx<unknown>, ts: PlayerId[]) {
   const [x, y, z] = ts.map(ctx.name);
   ctx.announce(`The Al-Hadikhia chose ${x}, ${y} and ${z}.`);
@@ -63,7 +65,7 @@ export const alHadikhia = defineRole({
       }
       let answers = 0;
       for (const t of ts) {
-        const answer = liveOrDie(ctx, t, ts);
+        const answer = liveOrDie(ctx, t);
         if (!answer) {
           ctx.outcome(`${ctx.name(t)} has not answered: no effect for them`);
           continue;

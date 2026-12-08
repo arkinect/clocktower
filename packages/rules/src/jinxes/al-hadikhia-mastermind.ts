@@ -58,7 +58,7 @@ export const alHadikhiaMastermind = defineJinx({
       }
       announce(ctx, ts);
       // Nothing dies and the app doesn't end the game: the review says who wins, for the table.
-      const answers = ts.map((t) => liveOrDie(ctx, t, ts));
+      const answers = ts.map((t) => liveOrDie(ctx, t));
       ts.forEach((t, i) => ctx.outcome(`${ctx.name(t)} ${answers[i] ? `chose to ${answers[i]}` : 'has not answered'}`));
       if (answers.every(Boolean)) {
         const evil = answers.every((x) => x === 'live');

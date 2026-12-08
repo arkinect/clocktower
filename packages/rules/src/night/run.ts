@@ -28,6 +28,7 @@ import { Reader } from '../derive/reader';
 import type { Condition, ConditionType, GameState, Holder, Moment, NightPhase, Origin } from '../model/state';
 import { subRng, type Rng } from '../util/rng';
 import { NO_LEGAL_CHOICE, bare, bareSpec, masked, noLegalChoice, plainLabel, type Answer, type Note } from './info';
+import { validateChoice } from './wake';
 import {
   AbilityCtx,
   type AskInput,
@@ -128,6 +129,8 @@ export class Run {
   readonly announced: string[] = [];
   readonly afterDemon = new Set<string>();
   private demonFell = false;
+  /** Called out tonight so far, in order: each question asked after it shows it. */
+  private readonly heard: string[] = [];
   /** Autoplay: the impaired who were told the truth, by result key. */
   private readonly toldTruly = new Set<string>();
   /** The true answers of a result whose truth is only a note, as they would be sent. */
@@ -384,10 +387,24 @@ export class Run {
     return to === holder && masked(a) ? bareSpec(spec) : spec;
   }
 
+  callOut(line: string) {
+    if (this.isNight) this.heard.push(line);
+  }
+
+  /** A question tonight, with what has been called out before it, and the answer filled in if it has one. */
+  private questionSpec(a: Instance, key: string, draft: SpecDraft, initial?: Choice | null): ActionSpec {
+    const spec = this.fullSpec(a, key, draft);
+    return {
+      ...spec,
+      ...(this.heard.length ? { heard: [...this.heard] } : {}),
+      ...(initial && !validateChoice(spec, initial) ? { initial } : {}),
+    };
+  }
+
   ask(a: Instance, input: AskInput): string[] | null {
     const key = `${a.id}:${input.key ?? input.to}`;
     const answer = this.night?.answers.get(key);
-    const spec = this.fullSpec(a, key, input.spec);
+    const spec = this.questionSpec(a, key, input.spec);
     // Nobody but the holder sees the name behind a hidden ability; others see the role by its own name.
     const shown = input.to === (a.holder.kind === 'player' ? a.holder.id : null) ? spec : { ...spec, roleId: a.roleId };
     this.questions.push({
@@ -862,7 +879,7 @@ export class Run {
     this.currentChoice.set(a.id, choice);
     try {
       if (again) this.acting = a.id;
-      if (this.lateInputPending(def, a, row, again)) return;
+      if (this.pickAsked(def, a, row, again)) return;
       this.fireChosen(a);
       const imp = this.impairmentOf(a);
       row.impaired = imp.impaired;
@@ -895,15 +912,24 @@ export class Run {
     if (demons.length && !demons.some(isAlive)) this.demonFell = true;
   }
 
-  /** An ability gained after collecting closed has no submission, so it asks now, as a question. */
-  private lateInputPending(def: RoleDef, a: Instance, row: ActorRow, again = false): boolean {
-    if (this.choiceOf(a) || def.flags.wakesOnNightDeath || !(again || this.isGainedTonight(a))) return false;
+  /**
+   * A pick asked in review, as a question. An ability gained after collecting closed, or acting a second time, has no
+   * submission, so it chooses now, and is waited for. One that wakes after something was called out tonight may change
+   * its choice, knowing it, as it would choose at the table: its submission is filled in, and stands if unanswered.
+   */
+  private pickAsked(def: RoleDef, a: Instance, row: ActorRow, again = false): boolean {
+    if (def.flags.wakesOnNightDeath || a.holder.kind !== 'player') return false;
+    const submitted = this.choiceOf(a);
+    const late = !submitted && (again || this.isGainedTonight(a));
+    if (!late && !this.heard.length) return false;
     const draft = def.ability.picker?.(this.ctx(a));
-    if (!draft || a.holder.kind !== 'player') return false;
+    if (!draft) return false;
     const pid = a.holder.id;
-    const key = `${a.id}:${again ? 'again' : 'late'}`;
+    const key = `${a.id}:${again ? 'again' : late ? 'late' : 'heard'}`;
     const answer = this.night?.answers.get(key);
-    const spec = this.fullSpec(a, key, draft);
+    const asked =
+      late || !draft.prompt ? draft : { ...draft, prompt: `Knowing this, you may change your choice. ${draft.prompt}` };
+    const spec = this.questionSpec(a, key, asked, submitted);
     this.questions.push({
       key,
       playerId: pid,
@@ -918,8 +944,14 @@ export class Run {
       row.input = this.describe(answer.choice);
       return false;
     }
-    row.outcome = `waiting for ${this.reader.name(pid)}'s choice`;
-    return true;
+    if (late) {
+      row.outcome = `waiting for ${this.reader.name(pid)}'s choice`;
+      return true;
+    }
+    this.outcome(
+      `${this.reader.name(pid)} may change their choice now they have heard what was called out tonight: it stands until they answer`,
+    );
+    return false;
   }
 
   private isGainedTonight(a: Instance): boolean {
