@@ -50,18 +50,11 @@ export default function Console({ view, tab }: { view: StewardView; tab: string 
     if (was.current !== live) navigate(`${base}/${live}`);
     was.current = live;
   }, [live, base]);
-  const seated = view.players.filter((p) => p.seat !== null).length;
-  const online = view.players.filter((p) => p.connected).length;
-  const seat = view.players.find((p) => p.id === view.meId)?.seat ?? null;
   const lit = (t: Tab) => t === live || (t === 'actions' && asked(view.me));
   return (
     <div className={styles['console']}>
       <header className={styles['head']}>
-        <b>Autoplay</b> <span className={styles['phase']}>{phaseText(view)}</span>
-        <span className="muted small">
-          {seat !== null && `You are in seat ${seat + 1}. `}
-          {seated} seated, {online} online
-        </span>
+        <b>Steward</b> <span className={styles['phase']}>{phaseText(view)}</span>
       </header>
       <div className={styles['tabbar']}>
         <nav className={styles['tabs']} aria-label="Console sections">

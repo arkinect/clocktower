@@ -233,6 +233,64 @@
   overflow-wrap: anywhere;
 }
 
+/* A seat row: a held finger or a moved mouse drags it, so a long press must not select its text or open a menu. */
+.rows > li.seatRow {
+  flex-wrap: nowrap;
+  padding-left: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.seated {
+  cursor: grab;
+  touch-action: manipulation;
+}
+
+/* The row being dragged, lifted the way a hovered button is: the card's colour with a gold edge. */
+.dragging {
+  position: relative;
+  z-index: 1;
+  cursor: grabbing;
+  background: var(--card);
+  border-radius: 8px;
+  outline: 1px solid var(--gold);
+}
+
+.unseated {
+  color: var(--muted);
+}
+
+/* The grip and + share a width on the right, so they line up in one column. */
+.seatButton {
+  flex: 0 0 40px;
+  width: 40px;
+  padding-inline: 0;
+}
+
+/* Six flat dots, drawn rather than typed: the braille character looks different, and dated, in every font. */
+.grip {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+}
+
+.grip::before {
+  content: '';
+  width: 10px;
+  height: 15px;
+  background: radial-gradient(circle, var(--muted) 1.5px, transparent 2px) 0 0 / 5px 5px;
+}
+
+.seated:hover .grip::before {
+  background-image: radial-gradient(circle, var(--text) 1.5px, transparent 2px);
+}
+
+.dragging .grip::before,
+.dragging:hover .grip::before {
+  background-image: radial-gradient(circle, var(--gold) 1.5px, transparent 2px);
+}
+
 .dot,
 .dotOn {
   display: inline-block;

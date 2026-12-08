@@ -322,6 +322,12 @@ export const setupCommands = [
     phases: ['setup'],
     handle(ctx, cmd) {
       need(ctx.r.seated.length, 'Nobody is seated.');
+      // Not even a forced start leaves a player out, as the steward's deal doesn't.
+      const seated = new Set(ctx.r.seated);
+      need(
+        [...ctx.s.players.keys()].every((id) => id === ctx.s.storytellerId || seated.has(id)),
+        'Seat everyone first.',
+      );
       if (!cmd.force) {
         const missing = setupChecklist(ctx.base).filter((c) => c.blocking && !c.done);
         need(!missing.length, `Setup is incomplete: ${missing.map((m) => m.label).join('; ')}`);

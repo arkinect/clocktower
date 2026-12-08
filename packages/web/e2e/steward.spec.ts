@@ -66,7 +66,6 @@ test('a steward plays the game they run, from the lobby to night 2 and the story
   const toggle = page.getByRole('checkbox', { name: 'Steward', exact: true });
   await toggle.click();
   await expect(page).toHaveURL(/\/g\/autoplay\/steward\/setup/);
-  await expect(page.getByText('You are in seat 6.', { exact: false })).toBeVisible();
   await phone.getByRole('button', { name: 'Seats' }).click();
   await expect(phone.getByText('Ann').first()).toBeVisible();
   await toggle.click();

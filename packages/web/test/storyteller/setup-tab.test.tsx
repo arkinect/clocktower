@@ -93,34 +93,43 @@ describe('the checklist', () => {
 });
 
 describe('seating', () => {
-  it('moves a player up or down, or by dragging, and names who has no seat', async () => {
+  const seating = () => within(screen.getByRole('heading', { name: 'Seating' }).parentElement as HTMLElement);
+
+  it('lists the seats in order, then who has none, and gives one the last seat with +', async () => {
     render(<Setup view={grimoire({ players: three })} />);
-    const seats = within(screen.getByRole('heading', { name: 'Seating' }).parentElement as HTMLElement);
-    expect(seats.getAllByRole('listitem').map((li) => li.textContent?.replace(/[↑↓]/g, ''))).toEqual([
-      '1. Ann',
-      '2. Bo',
-    ]);
-    expect(screen.getByText('Not seated: Cy')).toBeTruthy();
-    expect((seats.getByRole('button', { name: 'Move Ann up' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((seats.getByRole('button', { name: 'Move Bo down' }) as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(seats.getByRole('button', { name: 'Move Bo up' }));
-    expect(run).toHaveBeenLastCalledWith({ type: 'set_seating', order: [BO, ANN] });
-    run.mockClear();
-    await userEvent.click(seats.getByRole('button', { name: 'Move Ann down' }));
-    expect(run).toHaveBeenLastCalledWith({ type: 'set_seating', order: [BO, ANN] });
-    cleanup();
+    const seats = seating();
+    expect(seats.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Ann', 'Bo', 'Cy+']);
+    await userEvent.click(seats.getByRole('button', { name: 'Seat Cy' }));
+    expect(run).toHaveBeenLastCalledWith({ type: 'set_seating', order: [ANN, BO, CY] });
+  });
+
+  it('moves a seat by dragging it, and a press that does not move is not a drag', () => {
     render(<Setup view={grimoire({ players: three.map((p, i) => ({ ...p, seat: i })) })} />);
-    const [ann, bo, cy] = screen.getAllByRole('listitem').filter((li) => li.draggable) as HTMLElement[];
-    run.mockClear();
+    const rows = seating().getAllByRole('listitem') as HTMLElement[];
+    // No layout in jsdom: each row is put 40px below the last, so the drag can tell where it is.
+    rows.forEach((li, i) => {
+      li.getBoundingClientRect = () => new DOMRect(0, i * 40, 300, 40);
+    });
+    const [ann, , cy] = rows as [HTMLElement, HTMLElement, HTMLElement];
     // Cy, dragged to the top, pushes the others down.
-    fireEvent.dragStart(cy as HTMLElement);
-    fireEvent.drop(ann as HTMLElement);
+    fireEvent.mouseDown(cy, { button: 0, clientX: 10, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 10, clientY: 60 });
+    fireEvent.mouseMove(document, { clientX: 10, clientY: 20 });
+    fireEvent.mouseUp(document, { clientX: 10, clientY: 20 });
+    // A drag blocks clicks for 50ms after it ends. The clock is fake here, so it is moved on, or the block outlives the
+    // test and swallows the next one's clicks.
+    act(() => vi.advanceTimersByTime(100));
     expect(run).toHaveBeenLastCalledWith({ type: 'set_seating', order: [CY, ANN, BO] });
-    // Dropped where it started: nothing to send.
+    // The dropped order shows at once, before the table sends it back.
+    expect(
+      seating()
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Cy', 'Ann', 'Bo']);
     run.mockClear();
-    fireEvent.dragStart(ann as HTMLElement);
-    fireEvent.drop(ann as HTMLElement);
-    fireEvent.drop(bo as HTMLElement);
+    fireEvent.mouseDown(ann, { button: 0, clientX: 10, clientY: 20 });
+    fireEvent.mouseMove(document, { clientX: 11, clientY: 21 });
+    fireEvent.mouseUp(document, { clientX: 11, clientY: 21 });
     expect(run).not.toHaveBeenCalled();
   });
 

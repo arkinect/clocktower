@@ -415,10 +415,10 @@ describe('the steward’s actions', () => {
 });
 
 describe('the steward’s seat', () => {
-  it('is shown in the header, the seating and the circle', () => {
+  it('is shown in the seating and the circle', () => {
     const { unmount } = show(view('setup'), 'setup');
-    expect(screen.getByText(/You are in seat 1\./)).toBeTruthy();
-    expect(screen.getByText(/1\. Ann.*\(you\)/)).toBeTruthy();
+    const seating = within(screen.getByRole('heading', { name: 'Seating' }).parentElement as HTMLElement);
+    expect(seating.getAllByRole('listitem')[0]?.textContent).toBe('Ann (you)');
     unmount();
     show(view('day'), 'table');
     expect(button('Seat 1: Ann, alive, you')).toBeTruthy();

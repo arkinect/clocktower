@@ -55,16 +55,10 @@ export default function Console({ view, tab }: { view: StorytellerView; tab: str
   const started = view.phase.kind !== 'lobby' && view.phase.kind !== 'setup';
   const strip = started ? TABS.filter(([t]) => !TUCKED.includes(t)) : TABS;
 
-  const seated = view.players.filter((p) => p.seat !== null).length;
-  const online = view.players.filter((p) => p.connected).length;
-
   return (
     <div className={styles['console']}>
       <header className={styles['head']}>
         <b>Storyteller</b> <span className={styles['phase']}>{phaseText(view)}</span>
-        <span className="muted small">
-          {seated} seated, {online} online
-        </span>
       </header>
       <div className={styles['tabbar']}>
         <nav className={styles['tabs']} aria-label="Console sections">
