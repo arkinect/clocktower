@@ -179,6 +179,31 @@ describe('the night', () => {
       [{ type: 'answer_question', key: 'q2', choice: { values: [ANN] } }],
     ]);
   });
+
+  it('shows what was called out before a question, and sends a choice filled in as it is', async () => {
+    const heard = ['The Al-Hadikhia has chosen Ann.', 'The Al-Hadikhia has chosen Bo.'];
+    const questions = [
+      spec({
+        key: 'q1',
+        title: 'Butler',
+        prompt: 'Knowing this, you may change your choice. Choose your master.',
+        heard,
+        initial: { values: [BO] },
+      }),
+    ];
+    render(<PlayerApp view={night('review', { questions })} />);
+    const sheet = screen.getByRole('dialog', { name: 'Butler' });
+    const list = within(sheet).getByRole('list', { name: 'Called out tonight' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(heard);
+    expect(within(sheet).getByText(/^Knowing this, you may change your choice/)).toBeTruthy();
+    expect((within(sheet).getByLabelText('Player') as HTMLSelectElement).value).toBe(BO);
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Submit' }));
+    expect(run.mock.calls).toEqual([[{ type: 'answer_question', key: 'q1', choice: { values: [BO] } }]]);
+  });
 });
 
 describe('the day', () => {

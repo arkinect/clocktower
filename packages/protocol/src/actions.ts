@@ -21,6 +21,15 @@ export const ActionMode = z.object({
 });
 export type ActionMode = z.infer<typeof ActionMode>;
 
+export const Choice = z.object({
+  decline: z.boolean().optional(),
+  /** Which of the spec's modes this is, when it has any. A declined choice has none. */
+  mode: optionId.optional(),
+  /** Up to 16: rows (the Juggler's five guesses) send every row's values in one list. */
+  values: z.array(optionId).max(16),
+});
+export type Choice = z.infer<typeof Choice>;
+
 export const ActionSpec = z.object({
   /** The key its answer is submitted under: an ability id at night, a question key for a question. */
   key: z.string().min(1).max(200),
@@ -39,6 +48,10 @@ export const ActionSpec = z.object({
   maxRows: z.number().int().min(1).max(8).optional(),
   /** An either/or ability (the Witch King curses or kills): the answer names one of these, and is asked as it says. */
   modes: z.array(ActionMode).min(2).max(4).optional(),
+  /** A question at night: what the Storyteller called out tonight before it was asked, for every player to hear. */
+  heard: z.array(text).max(16).optional(),
+  /** A question at night: the answer filled in, which the player may send as it is (their choice before). */
+  initial: Choice.optional(),
 });
 export type ActionSpec = z.infer<typeof ActionSpec>;
 
@@ -49,15 +62,6 @@ export function inMode(spec: ActionSpec, mode: string | undefined): ActionSpec {
   const rows = modes.find((m) => m.id === mode)?.maxRows;
   return { ...rest, ...(rows ? { maxRows: rows } : {}) };
 }
-
-export const Choice = z.object({
-  decline: z.boolean().optional(),
-  /** Which of the spec's modes this is, when it has any. A declined choice has none. */
-  mode: optionId.optional(),
-  /** Up to 16: rows (the Juggler's five guesses) send every row's values in one list. */
-  values: z.array(optionId).max(16),
-});
-export type Choice = z.infer<typeof Choice>;
 
 export const Actions = z.record(Id, Choice);
 export type Actions = z.infer<typeof Actions>;

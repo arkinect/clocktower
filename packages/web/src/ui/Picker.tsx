@@ -126,6 +126,10 @@ function Rows({
   );
 }
 
+/** The answers a set of questions comes with filled in: the choices the players made before. */
+export const initialChoices = (specs: readonly ActionSpec[]): Record<string, Choice> =>
+  Object.fromEntries(specs.flatMap((s) => (s.initial ? [[s.key, s.initial]] : [])));
+
 export function Picker({
   specs,
   names,
@@ -161,70 +165,79 @@ export function Picker({
           set({ values });
         };
         return (
-          // A bare picker (the Cannibal's meal) has no prompt: it goes by its title instead.
-          <fieldset key={spec.key} className={styles['spec']} {...(spec.prompt ? {} : { 'aria-label': spec.title })}>
-            {spec.prompt && <legend>{spec.prompt}</legend>}
-            {asked.modes && (
-              <div className={styles['field']}>
-                <Segments
-                  label={spec.title}
-                  options={asked.modes.map((m) => ({ id: m.id, text: m.label }))}
-                  value={cur.decline ? null : (mode ?? null)}
-                  onChange={setMode}
-                />
-              </div>
+          <div key={spec.key}>
+            {spec.heard && (
+              <ul className={styles['heard']} aria-label="Called out tonight">
+                {spec.heard.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
             )}
-            {spec.maxRows ? (
-              <Rows
-                spec={spec}
-                names={names}
-                values={cur.decline ? [] : cur.values}
-                dead={dead}
-                onChange={(values) => set({ values })}
-              />
-            ) : (
-              spec.fields.map((f, i) => {
-                const picked = cur.decline ? '' : (cur.values[i] ?? '');
-                const taken = spec.distinct ? cur.values.filter((_, j) => j !== i) : [];
-                if (f.kind === 'option') {
+            {/* A bare picker (the Cannibal's meal) has no prompt: it goes by its title instead. */}
+            <fieldset className={styles['spec']} {...(spec.prompt ? {} : { 'aria-label': spec.title })}>
+              {spec.prompt && <legend>{spec.prompt}</legend>}
+              {asked.modes && (
+                <div className={styles['field']}>
+                  <Segments
+                    label={spec.title}
+                    options={asked.modes.map((m) => ({ id: m.id, text: m.label }))}
+                    value={cur.decline ? null : (mode ?? null)}
+                    onChange={setMode}
+                  />
+                </div>
+              )}
+              {spec.maxRows ? (
+                <Rows
+                  spec={spec}
+                  names={names}
+                  values={cur.decline ? [] : cur.values}
+                  dead={dead}
+                  onChange={(values) => set({ values })}
+                />
+              ) : (
+                spec.fields.map((f, i) => {
+                  const picked = cur.decline ? '' : (cur.values[i] ?? '');
+                  const taken = spec.distinct ? cur.values.filter((_, j) => j !== i) : [];
+                  if (f.kind === 'option') {
+                    return (
+                      <div key={i} className={styles['field']}>
+                        <span>{f.label}</span>
+                        <Segments
+                          label={f.label}
+                          options={f.options.map((o) => ({ id: o, text: optionText(f, o, names) }))}
+                          value={picked || null}
+                          onChange={(v) => pick(i, v)}
+                        />
+                      </div>
+                    );
+                  }
                   return (
-                    <div key={i} className={styles['field']}>
+                    <label key={i} className={styles['field']}>
                       <span>{f.label}</span>
-                      <Segments
-                        label={f.label}
-                        options={f.options.map((o) => ({ id: o, text: optionText(f, o, names) }))}
-                        value={picked || null}
+                      <Select
+                        f={f}
+                        picked={picked}
+                        taken={taken}
+                        names={names}
+                        dead={dead}
                         onChange={(v) => pick(i, v)}
                       />
-                    </div>
+                    </label>
                   );
-                }
-                return (
-                  <label key={i} className={styles['field']}>
-                    <span>{f.label}</span>
-                    <Select
-                      f={f}
-                      picked={picked}
-                      taken={taken}
-                      names={names}
-                      dead={dead}
-                      onChange={(v) => pick(i, v)}
-                    />
-                  </label>
-                );
-              })
-            )}
-            {spec.allowDecline && (
-              <label className={styles['check']}>
-                <input
-                  type="checkbox"
-                  checked={!!cur.decline}
-                  onChange={(e) => set(e.target.checked ? { decline: true, values: [] } : { values: [] })}
-                />
-                {spec.declineLabel ?? 'No action'}
-              </label>
-            )}
-          </fieldset>
+                })
+              )}
+              {spec.allowDecline && (
+                <label className={styles['check']}>
+                  <input
+                    type="checkbox"
+                    checked={!!cur.decline}
+                    onChange={(e) => set(e.target.checked ? { decline: true, values: [] } : { values: [] })}
+                  />
+                  {spec.declineLabel ?? 'No action'}
+                </label>
+              )}
+            </fieldset>
+          </div>
         );
       })}
     </div>

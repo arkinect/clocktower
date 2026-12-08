@@ -2,7 +2,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionSpec, Choice, PlayerView } from '@ct/protocol';
 import { useCommand, useGame, useNames } from '../app/store';
-import { Picker, choiceComplete } from '../ui/Picker';
+import { Picker, choiceComplete, initialChoices } from '../ui/Picker';
 import { Button, Card, Countdown, Sheet, SheetActions } from '../ui/ui';
 import { MyRole, TableNotes } from './autoplay';
 import { Messages, NightOrder, RoleList, Seating } from './parts';
@@ -247,7 +247,7 @@ export function Night({ view }: { view: PlayerView }) {
 function Questions({ specs }: { specs: ActionSpec[] }) {
   const names = useNames();
   const { run, pending } = useCommand();
-  const [choice, setChoice] = useState<Record<string, Choice>>({});
+  const [choice, setChoice] = useState<Record<string, Choice>>(() => initialChoices(specs));
   const complete = specs.every((s) => choiceComplete(s, choice[s.key]));
   const submit = async () => {
     for (const s of specs) {

@@ -1,6 +1,6 @@
 // The night without a Storyteller: who it waits for, what it says, and when dawn can be called. And recovery.
 import { describe, expect, it } from 'vitest';
-import { loadState, nextChangeAt, project, replay, saveState, stewardView } from '../../src';
+import { loadState, nextChangeAt, project, replay, resolveNight, saveState, stewardView } from '../../src';
 import { scene } from '../scenario';
 import { makeRng } from '../../src/util/rng';
 import { table } from '../helpers/autoplay';
@@ -93,6 +93,18 @@ describe('the night ending', () => {
     asked.g.sw({ type: 'skip_questions' });
     expect(asked.g.console().night?.dawn).toBe('ready');
     asked.g.sw({ type: 'call_dawn' });
+  });
+
+  it('skipping the questions keeps a choice the player made before them', () => {
+    const s = auto({ ...base, ann: 'al_hadikhia', cy: 'butler' })
+      .night()
+      .dusk();
+    s.done({ ann: ['di', 'ed', 'flo'], cy: ['gus'] });
+    const asked = s.g.open().find((q) => q.playerId === pid('cy'));
+    expect(asked?.spec.initial).toEqual({ values: [pid('gus')] });
+    s.g.wait(600).sw({ type: 'skip_questions' });
+    const butler = resolveNight(s.g.state).actors.find((r) => r.roleId === 'butler');
+    expect(butler?.input).toBe('gus');
   });
 
   it('tells the server when a view will next change with nothing done: the countdown, the dawn offer, the questions', () => {

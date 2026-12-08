@@ -5,7 +5,7 @@ import type { ActionSpec, Choice, PlayerView } from '@ct/protocol';
 import { useCommand, useNames } from '../app/store';
 import { DayQuestion } from '../player/autoplay';
 import { Section } from '../storyteller/common';
-import { Picker, choiceComplete } from '../ui/Picker';
+import { Picker, choiceComplete, initialChoices } from '../ui/Picker';
 import { Button } from '../ui/ui';
 
 const choosing = (view: PlayerView) => view.phase.kind === 'night' && view.phase.stage === 'collecting';
@@ -59,7 +59,7 @@ function Form({
   onSubmit: (choice: Record<string, Choice>) => Promise<unknown>;
 }) {
   const names = useNames();
-  const [choice, setChoice] = useState<Record<string, Choice>>({});
+  const [choice, setChoice] = useState<Record<string, Choice>>(() => initialChoices(specs));
   const [sending, setSending] = useState(false);
   const complete = specs.every((s) => choiceComplete(s, choice[s.key]));
   const submit = async () => {

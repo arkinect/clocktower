@@ -11,7 +11,7 @@ import type {
   SubmissionRow,
 } from '@ct/protocol';
 import { useCommand, useNames } from '../app/store';
-import { Picker, choiceComplete } from '../ui/Picker';
+import { Picker, choiceComplete, initialChoices } from '../ui/Picker';
 import { Button, Card, HoldButton } from '../ui/ui';
 import { InputSheet, Lines, SHOW_GAME_END_CARDS, Section, Who, causeLabel, useSeats } from './common';
 import styles from './console.module.css';
@@ -149,7 +149,9 @@ function Question({ view, q, change }: { view: StorytellerView; q: QuestionView;
   const { dead } = useSeats(view);
   const { run, pending } = useCommand();
   const given = q.answered ? q.answer : null;
-  const [choice, setChoice] = useState<Record<string, Choice>>(change && given ? { [q.spec.key]: given } : {});
+  const [choice, setChoice] = useState<Record<string, Choice>>(
+    change && given ? { [q.spec.key]: given } : initialChoices([q.spec]),
+  );
   const answer = choice[q.spec.key];
   const said = (c: Choice) => {
     if (c.decline) return 'declined';

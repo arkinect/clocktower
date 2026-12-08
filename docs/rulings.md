@@ -197,6 +197,20 @@ Tests: `roles/witch.test.ts` and `roles/mayor.test.ts`, "does not count Travelle
 `followUpExtensionSeconds` is added the first time a night has questions, whatever brought them, and only once, even if
 collecting is reopened and closed again. Tests: `framework/mechanics.test.ts`, "follow-up questions".
 
+## What the table hears of the Al-Hadikhia
+
+The How to Run has the Storyteller say "The Al-Hadikhia has chosen" and a name out loud before asking that player, one
+at a time and in the order chosen, so a chosen player has heard the names up to their own and nobody hears an answer.
+Each name is a `callOut`, and every question asked after it that night lists what was called out (`heard`). So the
+three Live or Die questions all go out together, each with only its share of the names.
+
+Whoever wakes after the Al-Hadikhia would choose having heard all three. The choice they made while collecting is
+asked again as a question, with that choice filled in: they may change it, and if they don't answer it stands, for
+a forced dawn, the steward skipping the questions, or a player away tonight alike. Anyone who woke earlier is not
+asked again, nor anyone whose ability does not wake: a chosen player who dies, or a night when no one is chosen. The
+dawn notice still names all three for everyone. Tests: `roles/al-hadikhia.test.ts`, "what the table hears", and
+`autoplay/night.test.ts`.
+
 ## Lil' Monsta's token outlasts a character change
 
 A babysitter whose character changes (a Farmer's heir) keeps the token, as it is not theirs: it belongs to no player.

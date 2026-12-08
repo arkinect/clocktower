@@ -140,7 +140,7 @@ function skip(ctx: Ctx, id: PlayerId) {
   p.submissions.set(id, { actions, at: ctx.now, byStoryteller: false });
 }
 
-/** Answers every question these players leave open, and any that follow from the answers. */
+/** Answers every question these players leave open, and any that follow from the answers. A choice before stands. */
 function answerFor(ctx: Ctx, who: (id: PlayerId) => boolean) {
   const p = ctx.s.phase;
   if (p.kind !== 'night') return;
@@ -148,7 +148,7 @@ function answerFor(ctx: Ctx, who: (id: PlayerId) => boolean) {
   for (let i = 0; i < 60; i++) {
     const open = resolveNight(clone(ctx.s)).questions.find((q) => !q.answered && who(q.playerId));
     if (!open) return;
-    const choice = answerAtRandom(open.spec, subRng(p.seed, `skip:${open.key}`));
+    const choice = open.spec.initial ?? answerAtRandom(open.spec, subRng(p.seed, `skip:${open.key}`));
     p.answers.set(open.key, { choice, byStoryteller: false, at: ctx.now });
   }
 }
